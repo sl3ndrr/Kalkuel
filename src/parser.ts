@@ -44,8 +44,10 @@ type Token = {
 	text: string;
 };
 
+export const MAX_SOURCE_LENGTH = 4096;
+
 function tokenize(source: string): Token[] {
-	if (source.length > 4096)
+	if (source.length > MAX_SOURCE_LENGTH)
 		throw new CalculatorError("Der Ausdruck ist zu lang.");
 	const tokens: Token[] = [];
 	let position = 0;

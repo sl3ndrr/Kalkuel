@@ -19,7 +19,7 @@ body > main[hidden] {
 	letter-spacing: -0.04em;
 }
 .phone-content {
-	padding-top: clamp(64px, 13vh, 120px);
+	padding-top: clamp(24px, 100svh - 690px, 96px);
 }
 .phone-eyebrow {
 	color: var(--accent-ink);
@@ -33,6 +33,7 @@ body > main[hidden] {
 	font-size: clamp(32px, 9vw, 43px);
 	line-height: 1.12;
 	letter-spacing: -0.055em;
+	text-wrap: balance;
 }
 .phone-intro {
 	max-width: 390px;
@@ -62,15 +63,8 @@ body > main[hidden] {
 	background: var(--tint);
 }
 .phone-app-icon {
-	display: grid;
-	place-items: center;
-	flex: 0 0 48px;
-	height: 48px;
-	border-radius: 15px;
-	background: var(--accent);
-	color: var(--on);
-	font-size: 28px;
-	font-weight: 700;
+	border-radius: 12px;
+	flex: none;
 }
 .phone-app-copy {
 	display: grid;
@@ -90,8 +84,10 @@ body > main[hidden] {
 }
 .phone-continue {
 	display: inline-flex;
+	align-items: center;
+	min-height: 44px;
 	gap: 8px;
-	margin-top: 30px;
+	margin-top: 16px;
 	color: var(--muted);
 	font-size: 13px;
 	font-weight: 700;
