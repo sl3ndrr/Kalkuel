@@ -45,6 +45,21 @@ test("each input edit can be undone and redone; a new edit discards redo", () =>
 	assert.equal(sheet.lines[0].text, "125");
 });
 
+test("duplicating a line takes just one undo step", () => {
+	const sheet = new Sheet(["2/3", "#1*7"]);
+	sheet.enter(sheet.lines[0].text);
+	assert.deepEqual(
+		sheet.lines.map((line) => line.text),
+		["2/3", "2/3", "#1*7"],
+	);
+	sheet.undo();
+	assert.deepEqual(
+		sheet.lines.map((line) => line.text),
+		["2/3", "#1*7"],
+	);
+	assert.equal(sheet.canUndo, false);
+});
+
 test("insertion follows focus, retains existing row IDs and shifts references", () => {
 	const sheet = new Sheet(["5", "7", "#1 + #2", "#2 + #3 + ans + #0"]);
 	const original = sheet.lines.map((line) => ({ ...line }));

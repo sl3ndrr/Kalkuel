@@ -107,7 +107,7 @@ function tokenize(source: string): Token[] {
 	return tokens;
 }
 
-const precedence: Record<string, number> = {
+export const precedence: Record<string, number> = {
 	"+": 10,
 	"-": 10,
 	"*": 20,

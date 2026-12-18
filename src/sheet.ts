@@ -48,7 +48,7 @@ export class Sheet {
 		line.text = text;
 	}
 
-	enter(): void {
+	enter(text = ""): void {
 		const index = this.active + 1;
 		const position = BigInt(index + 1);
 		this.recordChange();
@@ -56,7 +56,7 @@ export class Sheet {
 		this.updateReferences((reference) =>
 			reference >= position ? reference + 1n : reference,
 		);
-		this.lines.splice(index, 0, this.createLine());
+		this.lines.splice(index, 0, this.createLine(text));
 		this.active = index;
 	}
 

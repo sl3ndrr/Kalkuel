@@ -1,0 +1,375 @@
+/* Each palette uses the same semantic colors as the calculator. */
+:root[data-palette="ocean"]:where([data-theme="light"]) {
+	--bg: #eff6f7;
+	--paper: #fff;
+	--ink: #15363f;
+	--muted: #4f6870;
+	--sub: #516d74;
+	--line: #dce8e9;
+	--accent: #13727d;
+	--on: #fff;
+	--accent-ink: #0b5b67;
+	--tint: #edf9f9;
+	--ring: #21838b;
+	--deck: #e5f1f3;
+	--switch: #d7e8eb;
+	--fun: #d4e9eb;
+	--op: #b8dfe2;
+	--edit: #dcebed;
+	--num: #fff;
+	--shadow: 0 12px 36px #214e5b10, 0 3px 8px #214e5b09;
+}
+:root[data-palette="ocean"]:where([data-theme="dark"]) {
+	--bg: #111d22;
+	--paper: #1b2c33;
+	--ink: #edf8f7;
+	--muted: #bdd4d6;
+	--sub: #b0c9cd;
+	--line: #344a53;
+	--accent: #91dcdf;
+	--on: #163b42;
+	--accent-ink: #b6ecec;
+	--tint: #233e47;
+	--ring: #90d9db;
+	--deck: #20343c;
+	--switch: #2b424b;
+	--fun: #2c4953;
+	--op: #315f68;
+	--edit: #30464e;
+	--num: #304148;
+}
+:root[data-palette="sage"]:where([data-theme="light"]) {
+	--bg: #f2f5ef;
+	--paper: #fff;
+	--ink: #223629;
+	--muted: #52665a;
+	--sub: #57695c;
+	--line: #dfe7dc;
+	--accent: #426847;
+	--on: #fff;
+	--accent-ink: #345338;
+	--tint: #f0f7ed;
+	--ring: #557e58;
+	--deck: #e9f0e5;
+	--switch: #d9e5d6;
+	--fun: #dbe8d7;
+	--op: #c9dfc6;
+	--edit: #e1e9da;
+	--num: #fff;
+	--shadow: 0 12px 36px #35492a10, 0 3px 8px #35492a09;
+}
+:root[data-palette="sage"]:where([data-theme="dark"]) {
+	--bg: #161f19;
+	--paper: #212e25;
+	--ink: #f1f7ed;
+	--muted: #cbd9c7;
+	--sub: #bdcdb9;
+	--line: #3e4c40;
+	--accent: #b3dbad;
+	--on: #243e29;
+	--accent-ink: #c8e7c2;
+	--tint: #324635;
+	--ring: #b2d8ab;
+	--deck: #2b392c;
+	--switch: #364938;
+	--fun: #394d3b;
+	--op: #415d42;
+	--edit: #384939;
+	--num: #354336;
+}
+:root[data-palette="rose"]:where([data-theme="light"]) {
+	--bg: #faf2f4;
+	--paper: #fff;
+	--ink: #38222a;
+	--muted: #725962;
+	--sub: #725b62;
+	--line: #eddee3;
+	--accent: #9b4660;
+	--on: #fff;
+	--accent-ink: #84354d;
+	--tint: #fff0f5;
+	--ring: #b55978;
+	--deck: #f7e9ef;
+	--switch: #f0dce5;
+	--fun: #f3dfe7;
+	--op: #f1cfda;
+	--edit: #f2e3e8;
+	--num: #fff;
+	--shadow: 0 12px 36px #78253d0e, 0 3px 8px #78253d09;
+}
+:root[data-palette="rose"]:where([data-theme="dark"]) {
+	--bg: #22181e;
+	--paper: #302129;
+	--ink: #fff1f6;
+	--muted: #ddc4cd;
+	--sub: #d2b7c1;
+	--line: #4e3843;
+	--accent: #f4bacb;
+	--on: #592837;
+	--accent-ink: #ffd3df;
+	--tint: #482e3d;
+	--ring: #f4bacb;
+	--deck: #392831;
+	--switch: #4b3540;
+	--fun: #543947;
+	--op: #684455;
+	--edit: #4d3845;
+	--num: #45323c;
+}
+:root[data-palette="amber"]:where([data-theme="light"]) {
+	--bg: #faf5ec;
+	--paper: #fff;
+	--ink: #392d1e;
+	--muted: #6d5e49;
+	--sub: #6d5e49;
+	--line: #ede3d2;
+	--accent: #985c20;
+	--on: #fff;
+	--accent-ink: #754614;
+	--tint: #fff6e8;
+	--ring: #a76b2d;
+	--deck: #f5ebdb;
+	--switch: #ecdfca;
+	--fun: #f0e1c7;
+	--op: #f2d9a8;
+	--edit: #eee5d4;
+	--num: #fff;
+	--shadow: 0 12px 36px #69471910, 0 3px 8px #69471909;
+}
+:root[data-palette="amber"]:where([data-theme="dark"]) {
+	--bg: #211a13;
+	--paper: #30261c;
+	--ink: #fdf2e4;
+	--muted: #ded0b9;
+	--sub: #d0c0a3;
+	--line: #4e4133;
+	--accent: #efca91;
+	--on: #4a2d10;
+	--accent-ink: #f5d6a5;
+	--tint: #493725;
+	--ring: #edc588;
+	--deck: #392e23;
+	--switch: #4b3b2b;
+	--fun: #58452f;
+	--op: #715733;
+	--edit: #4f4030;
+	--num: #45382b;
+}
+:root[data-palette].contrast {
+	--muted: var(--ink);
+	--sub: var(--ink);
+	--ring: var(--accent);
+	--line: var(--ink);
+}
+
+.palettes {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(59px, 1fr));
+	gap: 5px;
+}
+.palettes button {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	justify-content: flex-start;
+	min-width: 0;
+	padding: 5px 3px 6px;
+	border: 1px solid var(--line);
+	border-radius: 12px;
+	color: var(--muted);
+	font-size: 11px;
+	font-weight: 650;
+	line-height: 1.15;
+}
+.palettes button[aria-pressed="true"] {
+	border-color: var(--accent);
+	background: var(--tint);
+	box-shadow: inset 0 0 0 1px var(--accent);
+	color: var(--accent-ink);
+}
+@media (hover: hover) {
+	.palettes button:hover {
+		background: var(--deck);
+	}
+}
+.palette-preview {
+	display: grid;
+	width: 100%;
+	height: 25px;
+	grid-template-columns: 1fr 1fr;
+	overflow: hidden;
+	border-radius: 7px;
+	border: 1px solid var(--line);
+}
+.palette-preview::before,
+.palette-preview::after {
+	content: "";
+	background:
+		radial-gradient(
+			circle at center,
+			var(--preview-accent) 4px,
+			transparent 4.5px
+		),
+		var(--preview-bg);
+}
+.palette-preview::before {
+	--preview-bg: var(--preview-light);
+	--preview-accent: var(--preview-light-accent);
+}
+.palette-preview::after {
+	--preview-bg: var(--preview-dark);
+	--preview-accent: var(--preview-dark-accent);
+}
+[data-palette-choice="indigo"] {
+	--preview-light: #f4f5fb;
+	--preview-light-accent: #484fe0;
+	--preview-dark: #1d2030;
+	--preview-dark-accent: #b4bbff;
+}
+[data-palette-choice="ocean"] {
+	--preview-light: #e5f1f3;
+	--preview-light-accent: #13727d;
+	--preview-dark: #1b2c33;
+	--preview-dark-accent: #91dcdf;
+}
+[data-palette-choice="sage"] {
+	--preview-light: #e9f0e5;
+	--preview-light-accent: #426847;
+	--preview-dark: #212e25;
+	--preview-dark-accent: #b3dbad;
+}
+[data-palette-choice="rose"] {
+	--preview-light: #f7e9ef;
+	--preview-light-accent: #9b4660;
+	--preview-dark: #302129;
+	--preview-dark-accent: #f4bacb;
+}
+[data-palette-choice="amber"] {
+	--preview-light: #f5ebdb;
+	--preview-light-accent: #985c20;
+	--preview-dark: #30261c;
+	--preview-dark-accent: #efca91;
+}
+
+/* Capture both themes with their final colors instead of interpolating twice. */
+:root.theme-reveal,
+:root.theme-reveal
+	:where(.calculator, .indicator, .deck, button, .row, .switch, label) {
+	transition: none;
+}
+.theme-reveal::view-transition {
+	pointer-events: none;
+}
+.theme-reveal::view-transition-group(root) {
+	animation: none;
+}
+.theme-reveal::view-transition-old(root),
+.theme-reveal::view-transition-new(root) {
+	mix-blend-mode: normal;
+	animation: none;
+}
+.theme-reveal::view-transition-new(root) {
+	z-index: 1;
+	animation: theme-circle 800ms cubic-bezier(0.27, 0.7, 0.24, 1) both;
+}
+@keyframes theme-circle {
+	from {
+		clip-path: circle(0 at var(--reveal-x) var(--reveal-y));
+	}
+	to {
+		clip-path: circle(var(--reveal-radius) at var(--reveal-x) var(--reveal-y));
+	}
+}
+
+/* Discrete display and top-layer transitions let native close restore focus immediately. */
+dialog:not([open]),
+dialog:not([open])::backdrop {
+	pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+	@supports (transition-behavior: allow-discrete) and (overlay: auto) {
+		dialog {
+			opacity: 0;
+			transform: translateY(9px) scale(0.98);
+			transition:
+				opacity 200ms ease,
+				transform 240ms cubic-bezier(0.2, 0.75, 0.25, 1),
+				display 240ms allow-discrete,
+				overlay 240ms allow-discrete;
+		}
+		dialog[open] {
+			opacity: 1;
+			transform: none;
+		}
+		dialog::backdrop {
+			opacity: 0;
+			transition:
+				opacity 240ms ease,
+				display 240ms allow-discrete,
+				overlay 240ms allow-discrete;
+		}
+		dialog[open]::backdrop {
+			opacity: 1;
+		}
+		@starting-style {
+			dialog[open] {
+				opacity: 0;
+				transform: translateY(9px) scale(0.98);
+			}
+			dialog[open]::backdrop {
+				opacity: 0;
+			}
+		}
+	}
+	@supports not ((transition-behavior: allow-discrete) and (overlay: auto)) {
+		dialog[open] {
+			animation: dialog-in 240ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+		}
+		dialog[open]::backdrop {
+			animation: backdrop-in 240ms ease both;
+		}
+		dialog.dialog-closing[open] {
+			animation: dialog-out 180ms ease both;
+			pointer-events: none;
+		}
+		dialog.dialog-closing[open]::backdrop {
+			animation: backdrop-out 180ms ease both;
+		}
+	}
+}
+@keyframes dialog-in {
+	from {
+		opacity: 0;
+		transform: translateY(9px) scale(0.98);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+@keyframes dialog-out {
+	from {
+		opacity: 1;
+		transform: none;
+	}
+	to {
+		opacity: 0;
+		transform: translateY(7px) scale(0.985);
+	}
+}
+@keyframes backdrop-in {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+@keyframes backdrop-out {
+	from {
+		opacity: 1;
+	}
+	to {
+		opacity: 0;
+	}
+}

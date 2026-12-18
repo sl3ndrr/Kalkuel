@@ -1,8 +1,8 @@
 import {
-	CircleHelp,
+	Maximize2,
+	Minimize2,
 	Settings,
 	Moon,
-	Sun,
 	Keyboard,
 	CircleCheck,
 	Undo2,
@@ -18,15 +18,11 @@ import { evaluate, type Angle, type Result } from "./engine.ts";
 import { Sheet } from "./sheet.ts";
 import { insert, keyboard, type Layer } from "./keypad.ts";
 import { move, ripple, shake } from "./motion.ts";
+import { setupPreferences } from "./preferences.ts";
+import { setupRowMenu } from "./row-menu.ts";
 
-function get<T extends HTMLElement = HTMLElement>(
-	selector: string,
-	root: ParentNode = document,
-): T {
-	const el = root.querySelector<T>(selector);
-	if (!el) throw new Error(`Element fehlt: ${selector}`);
-	return el;
-}
+import { get } from "./dom.ts";
+
 const all = (s: string) => document.querySelectorAll<HTMLButtonElement>(s);
 const root = document.documentElement;
 const rows = get("#rows");
@@ -52,7 +48,6 @@ function selectButton(button: HTMLButtonElement, pressed: boolean) {
 	}
 }
 const icons: Record<string, IconNode> = {
-	help: CircleHelp,
 	moon: Moon,
 	settings: Settings,
 	keyboard: Keyboard,
@@ -99,12 +94,37 @@ const current = () => get<HTMLInputElement>(".active input", rows);
 const inputs = new Map<number, HTMLElement>();
 let results: Result[] = [];
 
+// Keep native input selection, IME and screen-reader support. Only one
+// presentation is visible, even while entering a fraction.
+function showSelection(field: HTMLInputElement) {
+	const row = field.closest(".row");
+	if (!row) return;
+	const inside = field.selectionStart !== field.value.length;
+	row.classList.toggle(
+		"editing",
+		document.activeElement === field &&
+			(inside || field.dataset.edit === "true"),
+	);
+	if (!inside && row.classList.contains("typeset")) {
+		const formula = get(".formula", row);
+		formula.scrollLeft = formula.scrollWidth;
+	}
+}
+
+function editSource(field: HTMLInputElement) {
+	field.dataset.edit = "true";
+	field.focus({ preventScroll: true });
+	showSelection(field);
+}
+
 function createRow(id: number) {
 	const row = document.createElement("div");
 	row.className = "row";
 	row.innerHTML =
 		'<span class="index"></span><div class="expr"><input autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="none" placeholder="Ausdruck eingeben"><div class="formula" aria-hidden="true"></div></div><div class="answer" aria-live="polite"><button class="value"></button><button class="toggle"><span class="frac"><span>1</span><span>2</span></span></button></div><button class="remove"></button><span class="error"></span>';
 	const field = get<HTMLInputElement>("input", row);
+	field.onselectionchange = () => showSelection(field);
+	get(".expr", row).ondblclick = () => editSource(field);
 	const idx = () => sheet.lines.findIndex((line) => line.id === id);
 	get(".remove", row).append(icon(X));
 	get(".remove", row).onclick = () => {
@@ -142,6 +162,8 @@ function createRow(id: number) {
 		}
 	};
 	field.onblur = () => {
+		delete field.dataset.edit;
+		row.classList.remove("editing");
 		requestAnimationFrame(() => {
 			if (document.activeElement !== field && row.classList.contains("active"))
 				showError(row, results[idx()], false);
@@ -205,30 +227,17 @@ function render() {
 		remove.ariaLabel = remove.title = `Zeile ${i + 1} löschen`;
 		remove.disabled = sheet.lines.length === 1 && !text;
 		const formula = get(".formula", row);
-		const math = linear ? "" : result.math;
+		const math = linear || result.error ? "" : result.math;
 		row.classList.toggle("typeset", !!math);
-		row.classList.toggle(
-			"preview",
-			!!math &&
-				!result.error &&
-				(/[/÷^√]|sqrt|root|ans|pi/i.test(text) ||
-					text.split("(").length > text.split(")").length),
-		);
 		if (math && formula.dataset.source !== math) {
-			formula.innerHTML = `<math>${math}</math>`;
+			formula.innerHTML = `<math display="block">${math}</math>`;
 			formula.dataset.source = math;
 		}
+		if (active) showSelection(field);
 		const answer = get(".answer", row);
 		answer.hidden = !result.value || result.literal === true;
 		const value = get(".value", row);
 		const asFraction = fraction && result.fraction;
-		row.classList.toggle(
-			"long-result",
-			!answer.hidden &&
-				(asFraction
-					? asFraction.join("/").length
-					: (result.value?.length ?? 0)) > 9,
-		);
 		if (asFraction && !linear) {
 			value.innerHTML = `<math><mfrac><mn>${asFraction[0]}</mn><mn>${asFraction[1]}</mn></mfrac></math>`;
 		} else
@@ -332,15 +341,28 @@ get("#redo").onclick = () => {
 	sheet.redo();
 	refresh();
 };
-get("#clear").onclick = () => get<HTMLDialogElement>("#confirm").showModal();
-get("#cancel").onclick = () => get<HTMLDialogElement>("#confirm").close();
+const { openDialog, closeDialog } = setupPreferences({
+	load,
+	save,
+	focus,
+	selectButton,
+});
+const confirmDialog = get<HTMLDialogElement>("#confirm");
+get("#clear").onclick = () => openDialog(confirmDialog);
+get("#cancel").onclick = () => closeDialog(confirmDialog);
 get("#erase").onclick = () => {
-	get<HTMLDialogElement>("#confirm").close();
-	sheet.clear();
-	refresh();
+	closeDialog(confirmDialog, () => {
+		sheet.clear();
+		refresh();
+	});
 };
 document.addEventListener("keydown", (e) => {
-	if (document.querySelector("dialog[open]") || e.isComposing) return;
+	if (
+		document.querySelector("dialog[open]") ||
+		e.isComposing ||
+		e.defaultPrevented
+	)
+		return;
 	const ctrl = e.ctrlKey || e.metaKey;
 	const key = e.key.toLowerCase();
 	if (ctrl && (key === "z" || key === "y")) {
@@ -351,15 +373,24 @@ document.addEventListener("keydown", (e) => {
 		return;
 	}
 	const input = current();
+	if (e.key === "F2") {
+		e.preventDefault();
+		editSource(input);
+		return;
+	}
+	if (e.key === "Escape" && document.activeElement === input) {
+		delete input.dataset.edit;
+		focus(input.value.length);
+		showSelection(input);
+		return;
+	}
 	if (document.activeElement !== input) {
 		if (ctrl || e.altKey || e.key.length !== 1 || e.key === " ") return;
 		focus();
 	}
 	if (e.key === "Enter") {
 		e.preventDefault();
-		const text = input.value;
-		sheet.enter();
-		if (ctrl) sheet.edit(text);
+		sheet.enter(ctrl ? input.value : "");
 		refresh();
 	} else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
 		e.preventDefault();
@@ -392,54 +423,24 @@ document.addEventListener("pointerup", (e) => {
 	const button = (e.target as Element).closest("button");
 	if (button && !button.disabled) move(button, "scale(.94)", 335, 0, false);
 });
-for (const b of all("[data-open]"))
-	b.onclick = () => {
-		const dialog = get<HTMLDialogElement>(`#${b.dataset.open}`);
-		dialog.showModal();
-		move(dialog, "translateY(16px) scale(.97)");
-	};
-for (const dialog of document.querySelectorAll("dialog")) {
-	const closer = document.createElement("button");
-	closer.className = "close";
-	closer.ariaLabel = "Schließen";
-	closer.append(icon(X));
-	closer.onclick = () => dialog.close();
-	dialog.append(closer);
-	dialog.onclick = (e) => {
-		const box = dialog.getBoundingClientRect();
-		if (
-			e.target === dialog &&
-			(e.clientX < box.left ||
-				e.clientX > box.right ||
-				e.clientY < box.top ||
-				e.clientY > box.bottom)
-		)
-			dialog.close();
-	};
-	dialog.onclose = () => focus();
+const expand = get<HTMLButtonElement>("#expand");
+function syncSize() {
+	const expanded = root.classList.contains("expanded");
+	expand.replaceChildren(icon(expanded ? Minimize2 : Maximize2));
+	expand.ariaPressed = String(expanded);
+	expand.title = expand.ariaLabel = expanded
+		? "Kompakte Ansicht"
+		: "Fenster ausfüllen";
 }
-const dark = matchMedia("(prefers-color-scheme: dark)");
-let design = load("theme") ?? "auto";
-function syncTheme() {
-	const night = design === "auto" ? dark.matches : design === "dark";
-	root.dataset.theme = root.style.colorScheme = night ? "dark" : "light";
-	const button = get("#theme");
-	button.replaceChildren(icon(night ? Sun : Moon));
-	button.title = button.ariaLabel = night ? "Helles Design" : "Dunkles Design";
-	for (const b of all("[data-theme-choice]"))
-		selectButton(b, b.dataset.themeChoice === design);
-}
-function choose(next: string) {
-	design = next;
-	save("theme", design);
-	syncTheme();
-	move(get("#theme svg"), "rotate(-65deg) scale(.65)");
-}
-get("#theme").onclick = () =>
-	choose(root.dataset.theme === "dark" ? "light" : "dark");
-dark.onchange = syncTheme;
-for (const b of all("[data-theme-choice]"))
-	b.onclick = () => choose(b.dataset.themeChoice ?? "auto");
+expand.onclick = () => {
+	save("expanded", String(root.classList.toggle("expanded")));
+	syncSize();
+};
+syncSize();
+const customMenu = get<HTMLInputElement>("#context-menu");
+customMenu.checked = load("context-menu") !== "false";
+customMenu.onchange = () => save("context-menu", String(customMenu.checked));
+setupRowMenu(rows, sheet, (index) => results[index], refresh);
 for (const key of ["complex", "large", "linear", "contrast"]) {
 	const cb = get<HTMLInputElement>(`#${key}`);
 	cb.checked = load(key) === "true";
@@ -455,7 +456,6 @@ for (const key of ["complex", "large", "linear", "contrast"]) {
 		render();
 	};
 }
-syncTheme();
 drawKeys(false);
 refresh();
 new ResizeObserver(reveal).observe(rows);
