@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { evaluate } from "../src/engine.ts";
 import { Sheet } from "../src/sheet.ts";
 
 test("initialises a sheet and navigates its rows without recording history", () => {
@@ -103,6 +104,31 @@ test("multi-digit references remain attached to their target rows", () => {
 	assert.equal(sheet.lines[10].text, "#10 + #0 + #0 + #1 + #0");
 });
 
+test("edits and structural changes recalculate references without display rounding", () => {
+	const sheet = new Sheet(["1/3", "ans*3", "#1*6", "2*8"]);
+	const run = () =>
+		evaluate(
+			sheet.lines.map((line) => line.text),
+			"deg",
+			false,
+		);
+	const values = () => run().map((row) => row.value);
+	assert.deepEqual(values(), ["0,3333333333", "1", "2", "16"]);
+	sheet.edit("2/3");
+	assert.deepEqual(values(), ["0,6666666667", "2", "4", "16"]);
+	sheet.enter();
+	assert.deepEqual(values(), ["0,6666666667", undefined, "2", "4", "16"]);
+	sheet.remove(0);
+	const rows = run();
+	assert.deepEqual(
+		rows.map((row) => row.value),
+		[undefined, undefined, undefined, "16"],
+	);
+	assert.ok(rows[1].error && rows[2].error);
+	sheet.undo();
+	assert.deepEqual(values(), ["0,6666666667", undefined, "2", "4", "16"]);
+});
+
 test("deleting the active row focuses a neighbour and always leaves a row", () => {
 	const sheet = new Sheet(["1", "2", "3"]);
 	sheet.focus(1);
@@ -169,7 +195,7 @@ test("history is bounded and new row IDs remain unique after undo", () => {
 		sheet.undo();
 		undone++;
 	}
-	assert.ok(undone > 0 && undone < 150);
+	assert.equal(undone, 100);
 	sheet.enter();
 	const firstId = sheet.lines[1].id;
 	sheet.undo();
