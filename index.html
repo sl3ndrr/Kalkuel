@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Wissenschaftlicher Rechner mit editierbaren Rechenzeilen, Brüchen und komplexen Zahlen.">
+  <title>Kalkül · Wissenschaftlicher Rechner</title>
+  <link rel="icon" href="./icon.svg">
+  <script>
+    (() => {
+      const root = document.documentElement
+      let theme
+      try { theme = localStorage.getItem("kalkuel.theme") } catch {}
+      root.dataset.theme = theme === "dark" || theme === "light" ? theme :
+        matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"
+      root.style.colorScheme = root.dataset.theme
+    })()
+  </script>
+  <link rel="stylesheet" href="./src/style.css">
+  <script type="module" src="./src/main.ts"></script>
+</head>
+<body>
+<main>
+  <header>
+    <img alt="" width="42" height="42" src="./icon.svg">
+    <h1>Kalkül</h1>
+    <span class="subtitle">Wissenschaftlicher Rechner</span>
+    <nav aria-label="Werkzeuge">
+      <button data-icon="help" data-open="help" aria-label="Hilfe"></button>
+      <button id="theme" data-icon="moon" aria-label="Dunkles Design"></button>
+      <button data-icon="settings" data-open="settings" aria-label="Einstellungen"></button>
+    </nav>
+  </header>
+  <section class="calculator" aria-label="Rechner">
+    <div id="rows" role="group" aria-label="Rechenzeilen"></div>
+    <div class="deck">
+      <div class="toolbar">
+        <div class="switch layers" role="group" aria-label="Tastatur">
+          <button data-layer="basic" aria-label="Standard" aria-pressed="true"><span data-icon="grid"></span><span class="long">Standard</span></button>
+          <button data-layer="functions" aria-label="Funktionen" aria-pressed="false"><span class="fx">ƒx</span><span class="long">Funktionen</span></button>
+          <button data-layer="letters" aria-label="Buchstaben" aria-pressed="false">ABC</button>
+        </div>
+        <div class="switch angles" role="group" aria-label="Winkelmaß">
+          <button data-angle="deg">GRAD</button><button data-angle="rad">RAD</button>
+        </div>
+        <div class="tools">
+          <button data-icon="undo" id="undo" aria-label="Rückgängig"></button>
+          <button data-icon="redo" id="redo" aria-label="Wiederherstellen"></button>
+          <button data-icon="trash" id="clear" aria-label="Alles löschen"></button>
+        </div>
+      </div>
+      <div id="keys" role="group" aria-label="Tastenfeld"></div>
+    </div>
+  </section>
+  <footer>
+    <button data-open="help"><span data-icon="keyboard"></span>Tastenkürzel</button>
+    <span id="saved"><span data-icon="check"></span><span id="status">Lokal gespeichert</span></span>
+  </footer>
+</main>
+<dialog id="settings" aria-labelledby="prefs">
+  <h2 id="prefs">Einstellungen</h2>
+  <label for="design">Design</label>
+  <div class="switch" id="design">
+    <button data-theme-choice="auto">System</button>
+    <button data-theme-choice="light">Hell</button>
+    <button data-theme-choice="dark">Dunkel</button>
+  </div>
+  <label>Große Anzeige<input type="checkbox" id="large"></label>
+  <label>Hoher Kontrast<input type="checkbox" id="contrast"></label>
+  <label>Lineare Anzeige für Braille<input type="checkbox" id="linear"></label>
+  <label>Komplexe Zahlen<input type="checkbox" id="complex"></label>
+  <p>Der komplexe Modus rechnet im Bogenmaß (RAD). Probiere i² oder √(−4).</p>
+</dialog>
+<dialog id="help" aria-labelledby="guide">
+  <h2 id="guide">Hilfe & Tastenkürzel</h2>
+  <dl>
+    <dt>Enter</dt><dd>Neue Zeile darunter</dd>
+    <dt>↑ / ↓</dt><dd>Zeile wechseln</dd>
+    <dt>Strg + Z / Y</dt><dd>Rückgängig / Wiederholen</dd>
+    <dt>Strg + Enter</dt><dd>Zeile duplizieren</dd>
+    <dt>Strg + Entf</dt><dd>Zeile löschen</dd>
+    <dt>Tab</dt><dd>Zum nächsten Bedienelement</dd>
+  </dl>
+  <h3>Mit Ergebnissen weiterrechnen</h3>
+  <p>Tippe auf ein früheres Ergebnis, um die Zeile zu verknüpfen. <b>#2</b> verweist auf Zeile 2, <b>ans</b> auf das letzte Ergebnis. Variablen definierst du mit <b>a=5</b>. Änderungen wirken auf alle Folgezeilen.</p>
+  <p>Das Bruchsymbol wechselt zwischen Bruch und Dezimalzahl. Mit × am Zeilenende entfernst du eine Zeile. Der Papierkorb leert das Blatt. Beides lässt sich rückgängig machen.</p>
+  <h3>Eingabe</h3>
+  <p>Dezimalzeichen sind Komma und Punkt. Trenne Argumente mit Semikolon, etwa <b>mean(1,5;2;4)</b> oder <b>root(3;8)</b>. Nutze ^ für Potenzen und / für Brüche. Schließende Klammern am Ende ergänzt die Vorschau.</p>
+  <p>Beim Bearbeiten siehst du die Eingabe als Text. Die Berechnung verwendet Gleitkommazahlen und zeigt gerundete Werte. Nur dieser Browser speichert dein Blatt.</p>
+</dialog>
+<dialog id="confirm" aria-labelledby="question">
+  <h2 id="question">Alles löschen?</h2>
+  <p>Alle Zeilen werden entfernt. Du kannst sie mit „Rückgängig“ wiederherstellen.</p>
+  <div class="actions"><button id="cancel">Abbrechen</button><button id="erase">Alles löschen</button></div>
+</dialog>
+<noscript>Bitte aktiviere JavaScript, um den Rechner zu verwenden.</noscript>
+</body>
+</html>
