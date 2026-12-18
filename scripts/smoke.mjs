@@ -13,9 +13,10 @@ const mime = {
 };
 const server = createServer(async (req, res) => {
 	try {
-		if (!/^\/Kalkuel\/[\w./-]*$/.test(req.url) || req.url.includes(".."))
+		const path = req.url.split("?")[0];
+		if (!/^\/Kalkuel\/[\w./-]*$/.test(path) || path.includes(".."))
 			throw Error();
-		const file = req.url.slice("/Kalkuel/".length) || "index.html";
+		const file = path.slice("/Kalkuel/".length) || "index.html";
 		const bytes = await readFile(`dist/${file}`);
 		res.writeHead(200, { "Content-Type": mime[extname(file)] });
 		res.end(bytes);
@@ -67,6 +68,20 @@ try {
 	await page.locator("#erase").tap();
 	const first = page.getByRole("textbox", { name: "Zeile 1" });
 	const second = page.getByRole("textbox", { name: "Zeile 2" });
+	// Exercise the paste event without changing the machine's clipboard.
+	await first.evaluate((field) => {
+		const data = new DataTransfer();
+		data.setData("text/plain", "\\frac{2}{3}\\cdot7+\\frac{1}{3}\\cdot4.5");
+		field.dispatchEvent(
+			new ClipboardEvent("paste", { bubbles: true, clipboardData: data }),
+		);
+	});
+	assert.equal(await first.inputValue(), "2/3*7+1/3*4.5");
+	assert.equal(await page.locator(".formula:visible mfrac").count(), 2);
+	assert.equal(await page.locator(".value").textContent(), "6,1666666667");
+	await first.press("Shift+F10");
+	await page.getByRole("menuitem", { name: "Als LaTeX kopieren" }).waitFor();
+	await page.keyboard.press("Escape");
 	await first.fill("1000+0,5");
 	await first.press("Enter");
 	await page.getByRole("button", { name: /^Ergebnis 1000,5 / }).tap();

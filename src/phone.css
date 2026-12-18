@@ -1,0 +1,104 @@
+body:has(.phone-page) {
+	display: block;
+}
+body > main[hidden] {
+	display: none;
+}
+.phone-page {
+	width: min(100%, 520px);
+	margin: 0 auto;
+	padding: max(28px, env(safe-area-inset-top)) 24px
+		max(36px, env(safe-area-inset-bottom));
+}
+.phone-brand {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	font-size: 20px;
+	font-weight: 800;
+	letter-spacing: -0.04em;
+}
+.phone-content {
+	padding-top: clamp(64px, 13vh, 120px);
+}
+.phone-eyebrow {
+	color: var(--accent-ink);
+	font-size: 11px;
+	font-weight: 800;
+	letter-spacing: 0.13em;
+}
+.phone-content h1 {
+	max-width: 400px;
+	margin: 14px 0;
+	font-size: clamp(32px, 9vw, 43px);
+	line-height: 1.12;
+	letter-spacing: -0.055em;
+}
+.phone-intro {
+	max-width: 390px;
+	margin: 0;
+	color: var(--muted);
+	line-height: 1.65;
+}
+.phone-apps {
+	display: grid;
+	gap: 12px;
+	margin-top: 32px;
+}
+.phone-app {
+	display: flex;
+	align-items: center;
+	gap: 15px;
+	padding: 17px;
+	border: 1px solid var(--line);
+	border-radius: 20px;
+	background: var(--paper);
+	color: var(--ink);
+	text-decoration: none;
+	box-shadow: var(--shadow);
+}
+.phone-app-featured {
+	border-color: var(--accent);
+	background: var(--tint);
+}
+.phone-app-icon {
+	display: grid;
+	place-items: center;
+	flex: 0 0 48px;
+	height: 48px;
+	border-radius: 15px;
+	background: var(--accent);
+	color: var(--on);
+	font-size: 28px;
+	font-weight: 700;
+}
+.phone-app-copy {
+	display: grid;
+	gap: 3px;
+	flex: 1;
+}
+.phone-app-copy strong {
+	font-size: 15px;
+}
+.phone-app-copy span {
+	color: var(--muted);
+	font-size: 12px;
+}
+.phone-arrow {
+	color: var(--accent-ink);
+	font-size: 22px;
+}
+.phone-continue {
+	display: inline-flex;
+	gap: 8px;
+	margin-top: 30px;
+	color: var(--muted);
+	font-size: 13px;
+	font-weight: 700;
+	text-decoration: none;
+}
+.phone-app:focus-visible,
+.phone-continue:focus-visible {
+	outline: 3px solid var(--ring);
+	outline-offset: 4px;
+}

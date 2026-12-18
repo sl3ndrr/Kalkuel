@@ -9,15 +9,21 @@
   <script>
     (() => {
       const root = document.documentElement
-      let theme
-      try { theme = localStorage.getItem("kalkuel.theme") } catch {}
+      let theme, palette
+      try {
+        theme = localStorage.getItem("kalkuel.theme")
+        palette = localStorage.getItem("kalkuel.palette")
+        root.classList.toggle("expanded", localStorage.getItem("kalkuel.expanded") === "true")
+      } catch {}
+      root.dataset.palette = ["ocean", "sage", "rose", "amber"].includes(palette) ? palette : "indigo"
       root.dataset.theme = theme === "dark" || theme === "light" ? theme :
         matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"
       root.style.colorScheme = root.dataset.theme
     })()
   </script>
   <link rel="stylesheet" href="./src/style.css">
-  <script type="module" src="./src/main.ts"></script>
+  <link rel="stylesheet" href="./src/preferences.css">
+  <script type="module" src="./src/start.ts"></script>
 </head>
 <body>
 <main>
@@ -26,7 +32,7 @@
     <h1>Kalkül</h1>
     <span class="subtitle">Wissenschaftlicher Rechner</span>
     <nav aria-label="Werkzeuge">
-      <button data-icon="help" data-open="help" aria-label="Hilfe"></button>
+      <button id="expand" aria-label="Fenster ausfüllen" aria-pressed="false"></button>
       <button id="theme" data-icon="moon" aria-label="Dunkles Design"></button>
       <button data-icon="settings" data-open="settings" aria-label="Einstellungen"></button>
     </nav>
@@ -65,20 +71,24 @@
     <button data-theme-choice="light">Hell</button>
     <button data-theme-choice="dark">Dunkel</button>
   </div>
+  <label id="palette-label">Farbschema</label>
+  <div id="palettes" class="palettes" role="group" aria-labelledby="palette-label"></div>
+  <label>Eigenes Kontextmenü<input type="checkbox" id="context-menu" checked></label>
   <label>Große Anzeige<input type="checkbox" id="large"></label>
   <label>Hoher Kontrast<input type="checkbox" id="contrast"></label>
   <label>Lineare Anzeige für Braille<input type="checkbox" id="linear"></label>
   <label>Komplexe Zahlen<input type="checkbox" id="complex"></label>
   <p>Der komplexe Modus rechnet im Bogenmaß (RAD). Probiere i² oder √(−4).</p>
 </dialog>
-<dialog id="help" aria-labelledby="guide">
-  <h2 id="guide">Hilfe & Tastenkürzel</h2>
+<dialog id="help" aria-label="Tastenkürzel">
   <dl>
     <dt>Enter</dt><dd>Neue Zeile darunter</dd>
     <dt>↑ / ↓</dt><dd>Zeile wechseln</dd>
     <dt>Strg + Z / Y</dt><dd>Rückgängig / Wiederholen</dd>
     <dt>Strg + Enter</dt><dd>Zeile duplizieren</dd>
     <dt>Strg + Entf</dt><dd>Zeile löschen</dd>
+    <dt>F2</dt><dd>Als Text bearbeiten</dd>
+    <dt>Umschalt + F10</dt><dd>Zeilenmenü öffnen</dd>
     <dt>Tab</dt><dd>Zum nächsten Bedienelement</dd>
   </dl>
   <h3>Mit Ergebnissen weiterrechnen</h3>
@@ -86,13 +96,16 @@
   <p>Das Bruchsymbol wechselt zwischen Bruch und Dezimalzahl. Mit × am Zeilenende entfernst du eine Zeile. Der Papierkorb leert das Blatt. Beides lässt sich rückgängig machen.</p>
   <h3>Eingabe</h3>
   <p>Dezimalzeichen sind Komma und Punkt. Trenne Argumente mit Semikolon, etwa <b>mean(1,5;2;4)</b> oder <b>root(3;8)</b>. Nutze ^ für Potenzen und / für Brüche. Schließende Klammern am Ende ergänzt die Vorschau.</p>
-  <p>Beim Bearbeiten siehst du die Eingabe als Text. Die Berechnung verwendet Gleitkommazahlen und zeigt gerundete Werte. Nur dieser Browser speichert dein Blatt.</p>
+  <p>Füge LaTeX mit Strg + V ein. Ein Rechtsklick auf eine Zeile bietet den Ausdruck als LaTeX oder als Text zum Kopieren an. Mit F2 oder einem Doppelklick bearbeitest du die Formel als Text.</p>
+  <p>Die Berechnung verwendet Gleitkommazahlen und zeigt gerundete Werte. Nur dieser Browser speichert dein Blatt.</p>
 </dialog>
 <dialog id="confirm" aria-labelledby="question">
   <h2 id="question">Alles löschen?</h2>
   <p>Alle Zeilen werden entfernt. Du kannst sie mit „Rückgängig“ wiederherstellen.</p>
   <div class="actions"><button id="cancel">Abbrechen</button><button id="erase">Alles löschen</button></div>
 </dialog>
+<div id="row-menu" role="menu" popover="auto" aria-label="Zeilenmenü"></div>
+<div id="notice" role="status"></div>
 <noscript>Bitte aktiviere JavaScript, um den Rechner zu verwenden.</noscript>
 </body>
 </html>
