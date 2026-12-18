@@ -17,7 +17,8 @@ import {
 import { evaluate, type Angle, type Result } from "./engine.ts";
 import { Sheet } from "./sheet.ts";
 import { insert, keyboard, type Layer } from "./keypad.ts";
-import { move, ripple, shake } from "./motion.ts";
+import { move, resizeLayout, ripple, shake } from "./motion.ts";
+import { setupKeypadResize } from "./keypad-resize.ts";
 import { setupPreferences } from "./preferences.ts";
 import { setupRowMenu } from "./row-menu.ts";
 
@@ -424,6 +425,7 @@ document.addEventListener("pointerup", (e) => {
 	if (button && !button.disabled) move(button, "scale(.94)", 335, 0, false);
 });
 const expand = get<HTMLButtonElement>("#expand");
+const syncKeypadSize = setupKeypadResize(load, save);
 function syncSize() {
 	const expanded = root.classList.contains("expanded");
 	expand.replaceChildren(icon(expanded ? Minimize2 : Maximize2));
@@ -433,8 +435,11 @@ function syncSize() {
 		: "Fenster ausfüllen";
 }
 expand.onclick = () => {
-	save("expanded", String(root.classList.toggle("expanded")));
-	syncSize();
+	resizeLayout(get("main"), () => {
+		save("expanded", String(root.classList.toggle("expanded")));
+		syncSize();
+		syncKeypadSize();
+	});
 };
 syncSize();
 const customMenu = get<HTMLInputElement>("#context-menu");

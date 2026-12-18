@@ -1,4 +1,9 @@
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+reduced.addEventListener("change", () => {
+	if (reduced.matches)
+		for (const animation of document.getAnimations())
+			if (animation.id === "layout-resize") animation.cancel();
+});
 // Sample the response of an underdamped spring, settling at displacement 1.
 function spring(damping: number, frequency: number) {
 	const points = Array.from({ length: 51 }, (_, index) => {
@@ -14,6 +19,27 @@ function spring(damping: number, frequency: number) {
 		: "cubic-bezier(.15,.86,.25,1.15)";
 }
 const settle = spring(6.7, 9);
+export function resizeLayout(element: HTMLElement, update: () => void) {
+	const before = element.getBoundingClientRect();
+	element
+		.getAnimations()
+		.find((a) => a.id === "layout-resize")
+		?.cancel();
+	update();
+	if (reduced.matches) return;
+	const after = element.getBoundingClientRect();
+	if (!before.width || !before.height || !after.width || !after.height) return;
+	element.animate(
+		[
+			{
+				transformOrigin: "top left",
+				transform: `translate(${before.left - after.left}px, ${before.top - after.top}px) scale(${before.width / after.width}, ${before.height / after.height})`,
+			},
+			{ transformOrigin: "top left", transform: "none" },
+		],
+		{ id: "layout-resize", duration: 420, easing: "cubic-bezier(.2,0,0,1)" },
+	);
+}
 export function move(
 	el: Element,
 	from: string,

@@ -1002,30 +1002,123 @@ button:active:not(:disabled) {
 		border-radius: 11px;
 	}
 }
-/* Let the worksheet absorb additional space without resizing the browser. */
+/* In the expanded view the worksheet and keyboard share the available height. */
 .expanded main:not([hidden]):has(.calculator) {
 	display: flex;
 	flex-direction: column;
 	width: 100%;
 	height: 100dvh;
+	min-height: 490px;
 	padding: clamp(6px, 1.6vmin, 20px);
 }
 .expanded .calculator {
+	--minimum-key-height: 38px;
+	--minimum-rows-height: 94px;
 	display: grid;
-	grid-template-rows: minmax(94px, 1fr) auto;
+	grid-template-rows: minmax(var(--minimum-rows-height), 1fr) auto auto;
 	flex: 1;
 	min-height: 0;
 }
 .expanded #rows {
 	height: auto;
+	min-height: var(--minimum-rows-height);
 	min-width: 0;
 }
 .expanded .deck {
 	min-width: 0;
 }
+#keypad-resizer {
+	display: none;
+}
+.expanded #keypad-resizer {
+	display: grid;
+	place-items: center;
+	position: relative;
+	height: 36px;
+	background: var(--deck);
+	cursor: ns-resize;
+	touch-action: none;
+	user-select: none;
+}
+#keypad-resizer::before {
+	content: "";
+	width: 48px;
+	height: 4px;
+	border-radius: 999px;
+	background: var(--muted);
+}
+#keypad-resizer:is(:hover, :focus-visible, .dragging) {
+	background: var(--switch);
+}
+#keypad-resizer:is(:hover, :focus-visible, .dragging)::before {
+	background: var(--accent);
+}
+#keypad-resizer:focus-visible {
+	outline: 3px solid var(--ring);
+	outline-offset: -3px;
+	z-index: 1;
+}
+.expanded #keys {
+	--key-h: var(--resized-key-height, var(--key-height));
+	--key-font: clamp(
+		12px,
+		min(calc(var(--key-h) * 0.39), 4.2vw),
+		calc(var(--size) * 1.3)
+	);
+	--key-icon: clamp(14px, min(calc(var(--key-h) * 0.46), 5vw), 40px);
+	grid-template-rows: repeat(4, var(--key-h));
+}
+.expanded.large #keys {
+	--key-font: clamp(
+		14px,
+		min(calc(var(--key-h) * 0.46), 4.7vw),
+		calc(var(--size) * 1.3)
+	);
+}
+.expanded #keys button {
+	font-size: var(--key-font);
+	border-radius: clamp(8px, calc(var(--key-h) * 0.34), 24px);
+}
+.expanded #keys.functions button {
+	font-size: min(var(--key-font), 3.55vw);
+}
+.expanded #keys .digit {
+	font-size: calc(var(--key-font) * 1.24);
+}
+.expanded #keys .op {
+	font-size: calc(var(--key-font) * 1.4);
+}
+.expanded #keys .ans {
+	font-size: calc(var(--key-font) * 0.94);
+}
+.expanded #keys [data-code="π"] {
+	font-size: calc(var(--key-font) * 1.24);
+}
+.expanded #keys button svg {
+	width: var(--key-icon);
+	height: var(--key-icon);
+}
+.expanded #keys .enter svg {
+	width: calc(var(--key-icon) * 1.15);
+	height: calc(var(--key-icon) * 1.15);
+}
+.expanded #keys button:active {
+	border-radius: 12px;
+}
 #expand[aria-pressed="true"] {
 	background: var(--op);
 	color: var(--accent-ink);
+}
+@media (max-height: 500px) and (orientation: landscape) {
+	.expanded main:not([hidden]):has(.calculator) {
+		min-height: 365px;
+	}
+	.expanded .calculator {
+		--minimum-key-height: 28px;
+	}
+	.expanded #keypad-resizer {
+		height: 24px;
+	}
 }
 @media (min-width: 940px) and (min-height: 740px) {
 	.expanded {
