@@ -22,18 +22,38 @@ npm run dev
 ## Bedienung
 
 - Enter fügt unter der aktiven Zeile eine Zeile ein. ↑ und ↓ wechseln die Zeile. Strg+Enter dupliziert sie, Strg+Entf entfernt sie. Strg+Z und Strg+Y navigieren durch maximal 100 Änderungen.
-- Komma und Punkt gelten als Dezimalzeichen. Die Eingabe `1.234` ergibt `1,234`. Tausendergruppen wie in `1.234,56` sind ungültig. Ergebnisse erscheinen mit Dezimalkomma ohne Gruppierung. Semikolon trennt Argumente, etwa `mean(1,5;2;3)`, `root(3;8)` und `log(8;2)`. Prozent teilt den vorangehenden Wert durch 100.
-- `a=5` definiert eine Variable für Folgezeilen. `ans` verwendet das letzte berechnete Ergebnis und überspringt Leerzeilen und Syntaxfehler. `#2` verknüpft Zeile 2. Tippen auf ein früheres Ergebnis fügt die Referenz ein. Einfügen und Löschen nummeriert Referenzen neu. Ein gelöschtes Ziel erscheint als ungültiges `#0`.
+- Komma und Punkt gelten als Dezimalzeichen. Die Eingabe `1.234` ergibt `1,234`. Tausendergruppen wie in `1.234,56` sind ungültig. Ergebnisse erscheinen mit Dezimalkomma ohne Gruppierung. Semikolon trennt Argumente, etwa `mean(1,5;2;3)`, `root(3;8)` und `log(8;2)`.
+- `a=5` definiert eine Variable für Folgezeilen. `ans` verwendet das letzte gültige Ergebnis und überspringt Leerzeilen, Syntaxfehler und undefinierte Rechnungen. `#2` verknüpft Zeile 2. Tippen auf ein früheres Ergebnis fügt die Referenz ein. Einfügen und Löschen nummeriert Referenzen neu. Ein gelöschtes Ziel erscheint als ungültiges `#0`.
 - Standard ist GRAD. RAD verwendet Bogenmaß. Im komplexen Modus gilt RAD und die Prozenttaste wird zu `i`. Der Modus lässt sich in den Einstellungen wieder ausschalten.
 - Gültige Ausdrücke erscheinen direkt als Formel mit Brüchen, Potenzen und Wurzeln. F2 oder ein Doppelklick öffnet die Textbearbeitung. Escape kehrt zur Formel zurück. Die lineare Anzeige für Braille bleibt dauerhaft beim Text. Sie übersetzt ihn nicht in Brailleschrift.
 - Mit Strg+V lässt sich auch LaTeX einfügen, etwa `\frac{2}{3}\cdot7+\frac{1}{3}\cdot4.5`. Der Import unterstützt unter anderem Brüche, Wurzeln, Potenzen, π und die Rechnerfunktionen. Unbekannte Befehle bleiben als Text erhalten.
 - Rechtsklick oder Umschalt+F10 öffnet das Zeilenmenü. Dort kannst du die Formel als LaTeX oder als Rechnertext wie `2/3*7+1/3*4.5` kopieren, das Ergebnis kopieren, einfügen und Zeilen duplizieren oder löschen. Für „Einfügen“ kann der Browser nach Zugriff auf die Zwischenablage fragen. In den Einstellungen lässt sich das Zeilenmenü abschalten.
 - Der Doppelpfeil in der Kopfleiste wechselt zwischen kompakter und fensterfüllender Ansicht. Die Einstellungen bieten fünf Farbschemata für den hellen und dunklen Modus. Auf Smartphones werden passende Rechner-Apps empfohlen. Über „Kalkül im Browser öffnen“ gelangst du zum Rechner.
-- Die Engine rechnet mit JavaScript-Gleitkommazahlen und complex.js. Ergebnisse sind gerundet, mit bis zu zehn Nachkommastellen bzw. Exponentialschreibweise. Der Bruchschalter nutzt Kettenbrüche zur Näherung. Referenzen verwenden den ungerundeten Wert. Mathematisch nicht definierte oder nicht darstellbare Ergebnisse erscheinen als „undefiniert“.
+
+## Prozentrechnung
+
+| Eingabe | Rechnung | Ergebnis |
+| --- | --- | --- |
+| `10%` | 10 / 100 | 0,1 |
+| `200+10%` | 200 + 200 × 10 / 100 | 220 |
+| `200-10%` | 200 − 200 × 10 / 100 | 180 |
+| `200*10%` | 200 × 10 / 100 | 20 |
+| `200/10%` | 200 / (10 / 100) | 2000 |
+| `200+10%+5%` | 220 + 220 × 5 / 100 | 231 |
+
+Bei Addition und Subtraktion bezieht sich eine Prozentangabe unmittelbar rechts vom Operator auf dessen linken Wert. Klammern um die Prozentangabe und ein Vorzeichen ändern diese Regel nicht. Innerhalb anderer Ausdrücke gilt die Prozentangabe als Bruchteil, etwa in `200+10%*2` mit Ergebnis `200,2`. Formeldarstellung, Rechnertext und LaTeX behalten die Prozentnotation bei. Beim Import in Kalkül gilt die beschriebene Rechnersemantik.
+
+## Genauigkeit der Engine
+
+- Ganze Zahlen, Dezimalzahlen und Brüche werden als gekürzte rationale Zahlen mit BigInt-Zähler und positivem BigInt-Nenner gespeichert. Die vier Grundrechenarten, ganzzahlige Potenzen, Prozentrechnung, Mittelwerte und berechenbare exakte Wurzeln bleiben exakt.
+- Irrationale Ergebnisse, etwa π, e, allgemeine trigonometrische Funktionen, Logarithmen und nicht als Bruch darstellbare Wurzeln oder Potenzen, werden mit decimal.js und 64 signifikanten Dezimalstellen berechnet. Bekannte exakte Werte wie `log(8;2)=3`, `sqrt(1/9)=1/3` und `sin(30)=1/2` in GRAD bleiben rationale Zahlen.
+- Komplexe Zahlen verwenden dieselben Zahlentypen für Real- und Imaginärteil. Nicht ganzzahlige komplexe Potenzen liefern den Hauptwert.
+- Ganze Zahlen erscheinen vollständig. Endliche exakte Dezimalbrüche behalten alle Stellen. Sehr kleine Werte erscheinen ggf. in Exponentialschreibweise. Periodische Brüche und angenäherte Ergebnisse werden für die Anzeige auf bis zu zehn Nachkommastellen bzw. in Exponentialschreibweise gerundet. Der Bruchschalter zeigt den echten gekürzten Bruch bei rationalen Ergebnissen. Variablen, `ans` und Zeilenverweise behalten den internen Wert.
+- Zähler und Nenner sind auf je 4096 Dezimalziffern begrenzt. Ganzzahlige Potenzen sind in der Regel auf Exponenten von −32768 bis 32768 begrenzt. Angenäherte Dezimalwerte liegen im Exponentenbereich von −4096 bis 4096; für sehr große trigonometrische Argumente im Bogenmaß gilt eine zusätzliche Grenze. Division durch null, mathematisch nicht definierte Ergebnisse und Rechnungen außerhalb dieser Grenzen erscheinen als „undefiniert“. Bei angenäherten Werten kann z. B. starke Auslöschung die Genauigkeit reduzieren.
 
 ## Aufbau und Gestaltung
 
-`src/parser.ts` erzeugt einen Syntaxbaum ohne dynamische Codeausführung. `engine.ts` wertet das Blatt von oben nach unten aus. `sheet.ts` verwaltet stabile Zeilen-IDs und den Änderungsverlauf. `main.ts`, `keypad.ts`, `style.css` und `motion.ts` verbinden Bedienung, Darstellung und Animation.
+`src/parser.ts` erzeugt einen Syntaxbaum ohne dynamische Codeausführung. `engine.ts` wertet das Blatt von oben nach unten aus. `real.ts` enthält die rationalen und hochpräzisen Dezimaloperationen. `numeric.ts` implementiert komplexe Zahlen und Funktionen. `sheet.ts` verwaltet stabile Zeilen-IDs und den Änderungsverlauf. `main.ts`, `keypad.ts`, `style.css` und `motion.ts` verbinden Bedienung, Darstellung und Animation.
 
 Die Web-Adaption von Android 17 orientiert sich an [Material 3 Expressive](https://developer.android.com/design/ui/wear/guides/get-started/levels-expression). CSS-Variablen definieren Farben und Oberflächen. CSS und Web Animations API übernehmen Formwechsel, Berührungswellen und gedämpfte Federbewegungen. `prefers-reduced-motion` schaltet die Animationen ab. Ein Skript im Dokumentkopf setzt das gespeicherte oder vom System vorgegebene Design vor dem ersten Zeichnen. Schrift und Symbole werden lokal ausgeliefert. Lizenztexte stehen in `public/licenses.txt`.
 
