@@ -234,6 +234,14 @@ function nameValue(name: string, context: Context): Value {
 	throw new CalculatorError(`Unbekannte Variable: ${name}`);
 }
 
+// Parentheses and a leading sign do not change a percentage operand's
+// meaning. Other operators/functions evaluate it as an ordinary fraction.
+function percentageOperand(expression: Expression): boolean {
+	if (expression.kind === "group" || expression.kind === "unary")
+		return percentageOperand(expression.body);
+	return expression.kind === "postfix" && expression.op === "%";
+}
+
 function expressionValue(expression: Expression, context: Context): Value {
 	switch (expression.kind) {
 		case "number":
@@ -276,7 +284,12 @@ function expressionValue(expression: Expression, context: Context): Value {
 		}
 		case "binary": {
 			const a = numeric(expressionValue(expression.left, context));
-			const b = numeric(expressionValue(expression.right, context));
+			let b = numeric(expressionValue(expression.right, context));
+			if (
+				(expression.op === "+" || expression.op === "-") &&
+				percentageOperand(expression.right)
+			)
+				b = a.mul(b);
 			return binary(expression.op, a, b, context);
 		}
 		case "call":

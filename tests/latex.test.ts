@@ -80,6 +80,31 @@ test("calculator text uses the same parser for both export formats", () => {
 	assert.equal(fromLatex(toLatex("_foo=3") ?? ""), "_foo=3");
 });
 
+test("percentages retain calculator semantics in formula, LaTeX and plain text", () => {
+	const examples = [
+		["200+10%", "220"],
+		["200-10%", "180"],
+		["200*10%", "20"],
+		["200/10%", "2000"],
+		["10%", "0,1"],
+		["200+10%+5%", "231"],
+		["200+(10%)", "220"],
+		["200+-10%", "180"],
+		["200+10%*2", "200,2"],
+		["200+(10%+5%)", "200,105"],
+	];
+	for (const [expression, expected] of examples) {
+		const result = evaluate([expression], "deg", false)[0];
+		assert.equal(result.value, expected, expression);
+		assert.match(result.math ?? "", /<mo>%<\/mo>/);
+		assert.equal(value(toPlain(expression)), expected, expression);
+		const latex = toLatex(expression);
+		assert.ok(latex, expression);
+		assert.match(latex, /\\%/, expression);
+		assert.equal(value(fromLatex(latex)), expected, expression);
+	}
+});
+
 test("normal calculator input and unsupported or malformed LaTeX are kept verbatim", () => {
 	for (const expression of [" 2 × 3 ", "2+", "1,5", "#2", "", "(2+3"]) {
 		assert.equal(fromLatex(expression), expression);
