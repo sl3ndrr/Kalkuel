@@ -35,9 +35,16 @@ export function setupKeypadResize(
 		);
 		const reservedRows = Number.parseFloat(getComputedStyle(rows).minHeight);
 		const chrome = deck.offsetHeight - keys.offsetHeight + handle.offsetHeight;
-		const available = calculator.clientHeight - chrome - reservedRows;
-		const max = Math.max(0, available);
-		const min = Math.min(keyRows * minimum + gaps, max);
+		const available = Math.max(
+			0,
+			calculator.clientHeight - chrome - reservedRows,
+		);
+		const min = Math.min(keyRows * minimum + gaps, available);
+		const activeHeight =
+			rows.querySelector<HTMLElement>(".row.active")?.offsetHeight ?? 0;
+		// Leave room for the current expression and its scrolling margin.
+		const extraRows = Math.max(0, activeHeight + 16 - reservedRows);
+		const max = Math.max(min, available - extraRows);
 		return { min, max, gaps };
 	}
 
@@ -134,7 +141,24 @@ export function setupKeypadResize(
 		remember();
 	});
 
-	new ResizeObserver(sync).observe(calculator);
+	const observer = new ResizeObserver(sync);
+	observer.observe(calculator);
+	let activeRow: HTMLElement | null = null;
+	function observeActiveRow() {
+		const row = rows.querySelector<HTMLElement>(".row.active");
+		if (row === activeRow) return;
+		if (activeRow) observer.unobserve(activeRow);
+		activeRow = row;
+		if (activeRow) observer.observe(activeRow);
+		sync();
+	}
+	new MutationObserver(observeActiveRow).observe(rows, {
+		attributes: true,
+		attributeFilter: ["class"],
+		childList: true,
+		subtree: true,
+	});
+	observeActiveRow();
 	window.addEventListener("resize", sync);
 	sync();
 	return sync;
