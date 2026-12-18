@@ -157,3 +157,11 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+
+Calculator app icons (links on the smartphone notice)
+
+Google Calculator – Google LLC
+https://play.google.com/store/apps/details?id=com.google.android.calculator
+
+Rechner – Apple Inc.
+https://apps.apple.com/de/app/rechner/id1069511488

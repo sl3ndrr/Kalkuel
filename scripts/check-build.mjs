@@ -7,7 +7,7 @@ const files = await readdir("dist", { recursive: true });
 assert.ok(files.includes("index.html"), "dist/index.html fehlt");
 for (const file of files) {
 	assert.ok(
-		/^(assets([/\\][^/\\]+\.(js|woff2|css|svg))?|index\.html|icon\.svg|licenses\.txt)$/.test(
+		/^(assets([/\\][^/\\]+\.(js|woff2|css|svg|png))?|index\.html|icon\.svg|licenses\.txt)$/.test(
 			file,
 		),
 		`Unerwartete Build-Datei ${file}`,
