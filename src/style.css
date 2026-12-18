@@ -279,26 +279,6 @@ nav button {
 .value::-webkit-scrollbar {
 	display: none;
 }
-.typeset:not(.editing) .formula {
-	display: flex;
-}
-.typeset:not(.editing) input {
-	position: absolute;
-	inset: 0;
-	height: 100%;
-	pointer-events: none;
-	opacity: 0;
-}
-:root:has(#context-menu:not(:checked)) .typeset:not(.editing) input {
-	pointer-events: auto;
-	z-index: 1;
-}
-.expr:has(input:focus) .formula::after {
-	content: "";
-	height: 1.15em;
-	flex: 0 0 2px;
-	background: var(--accent);
-}
 .formula math,
 .value math {
 	font:
@@ -306,11 +286,6 @@ nav button {
 		math;
 	flex: none;
 	margin: 0;
-}
-.formula mtext {
-	font:
-		0.82em Manrope,
-		sans-serif;
 }
 .answer {
 	gap: 9px;

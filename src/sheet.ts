@@ -2,6 +2,7 @@ export interface SheetLine {
 	id: number;
 	text: string;
 	fraction: boolean;
+	cursor?: number;
 }
 
 interface Snapshot {
@@ -46,6 +47,10 @@ export class Sheet {
 
 		this.recordChange();
 		line.text = text;
+	}
+
+	rememberCursor(position: number): void {
+		this.lines[this.active].cursor = position;
 	}
 
 	enter(text = ""): void {
@@ -151,11 +156,23 @@ export class Sheet {
 
 	private updateReferences(update: (reference: bigint) => bigint): void {
 		for (const line of this.lines) {
-			line.text = line.text.replace(/#(\d+)/g, (match, digits: string) => {
-				const reference = BigInt(digits);
-				const replacement = update(reference);
-				return replacement === reference ? match : `#${replacement}`;
-			});
+			let shift = 0;
+			const cursor = line.cursor;
+			line.text = line.text.replace(
+				/#(\d+)/g,
+				(match, digits: string, offset: number) => {
+					const reference = BigInt(digits);
+					const replacement = update(reference);
+					const text = replacement === reference ? match : `#${replacement}`;
+					if (cursor !== undefined && offset < cursor) {
+						shift +=
+							Math.min(cursor - offset, text.length) -
+							Math.min(cursor - offset, match.length);
+					}
+					return text;
+				},
+			);
+			if (cursor !== undefined) line.cursor = cursor + shift;
 		}
 	}
 }

@@ -21,6 +21,15 @@ import { move, resizeLayout, ripple, shake } from "./motion.ts";
 import { setupKeypadResize } from "./keypad-resize.ts";
 import { setupPreferences } from "./preferences.ts";
 import { setupRowMenu } from "./row-menu.ts";
+import {
+	caretPositions,
+	closestPosition,
+	editExpression,
+	moveCaret,
+	normalizeFractions,
+} from "./editor-model.ts";
+import { EditorView } from "./editor-view.ts";
+import { MAX_SOURCE_LENGTH } from "./parser.ts";
 
 import { get } from "./dom.ts";
 
@@ -93,22 +102,51 @@ let layer: Layer = "basic";
 let upper = false;
 const current = () => get<HTMLInputElement>(".active input", rows);
 const inputs = new Map<number, HTMLElement>();
+const editors = new WeakMap<HTMLInputElement, EditorView>();
 let results: Result[] = [];
 
-// Keep native input selection, IME and screen-reader support. Only one
-// presentation is visible, even while entering a fraction.
-function showSelection(field: HTMLInputElement) {
-	const row = field.closest(".row");
-	if (!row) return;
-	const inside = field.selectionStart !== field.value.length;
-	row.classList.toggle(
-		"editing",
-		document.activeElement === field &&
-			(inside || field.dataset.edit === "true"),
+function structured(field: HTMLInputElement) {
+	return (
+		!linear &&
+		field.dataset.edit !== "true" &&
+		field.value.length <= MAX_SOURCE_LENGTH
 	);
-	if (!inside && row.classList.contains("typeset")) {
-		const formula = get(".formula", row);
-		formula.scrollLeft = formula.scrollWidth;
+}
+
+function prepareField(
+	field: HTMLInputElement,
+	index: number,
+	start = field.selectionStart ?? field.value.length,
+	end = field.selectionEnd ?? start,
+) {
+	if (!structured(field) || field.dataset.composing === "true") return false;
+	const line = sheet.lines[index];
+	if (!line || line.text !== field.value) return false;
+	const next = normalizeFractions(line.text, start, end);
+	if (next.text === line.text) return false;
+	// This is an equivalent linear encoding of an existing division. Record
+	// history only for changes to the expression, not for entering the editor.
+	line.text = next.text;
+	line.cursor = next.end;
+	field.value = next.text;
+	field.setSelectionRange(next.start, next.end);
+	return true;
+}
+
+function showSelection(field: HTMLInputElement) {
+	const expr = field.closest(".expr");
+	if (!expr) return;
+	expr.classList.toggle("structured", structured(field));
+	editors.get(field)?.render(!structured(field));
+	if (
+		document.activeElement === field &&
+		sheet.lines[sheet.active].text === field.value
+	) {
+		sheet.rememberCursor(
+			(field.selectionDirection === "backward"
+				? field.selectionStart
+				: field.selectionEnd) ?? field.value.length,
+		);
 	}
 }
 
@@ -124,9 +162,28 @@ function createRow(id: number) {
 	row.innerHTML =
 		'<span class="index"></span><div class="expr"><input autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="none" placeholder="Ausdruck eingeben"><div class="formula" aria-hidden="true"></div></div><div class="answer" aria-live="polite"><button class="value"></button><button class="toggle"><span class="frac"><span>1</span><span>2</span></span></button></div><button class="remove"></button><span class="error"></span>';
 	const field = get<HTMLInputElement>("input", row);
+	const idx = () => sheet.lines.findIndex((line) => line.id === id);
+	editors.set(
+		field,
+		new EditorView(field, get(".formula", row), (start, end, direction) => {
+			const changed = prepareField(field, idx(), start, end);
+			if (changed) {
+				start = field.selectionStart ?? start;
+				end = field.selectionEnd ?? end;
+			}
+			field.focus({ preventScroll: true });
+			const positions = caretPositions(field.value);
+			field.setSelectionRange(
+				closestPosition(positions, start),
+				closestPosition(positions, end),
+				direction,
+			);
+			if (changed) render();
+			showSelection(field);
+		}),
+	);
 	field.onselectionchange = () => showSelection(field);
 	get(".expr", row).ondblclick = () => editSource(field);
-	const idx = () => sheet.lines.findIndex((line) => line.id === id);
 	get(".remove", row).append(icon(X));
 	get(".remove", row).onclick = () => {
 		sheet.remove(idx());
@@ -148,30 +205,55 @@ function createRow(id: number) {
 		apply(`#${index + 1}`);
 	};
 	row.onclick = (e) => {
-		if (!(e.target as Element).closest("button,input")) {
+		if (!(e.target as Element).closest("button,.expr")) {
 			field.focus({ preventScroll: true });
 			field.setSelectionRange(field.value.length, field.value.length);
+			showSelection(field);
 		}
 	};
 	field.onfocus = () => {
+		const changed = prepareField(field, idx());
 		if (idx() !== sheet.active) {
 			sheet.focus(idx());
 			render();
 			reveal();
-		} else {
+		} else if (changed) render();
+		else {
 			showError(row, results[idx()], true);
 		}
+		showSelection(field);
 	};
 	field.onblur = () => {
+		const wasEditing = field.dataset.edit === "true";
 		delete field.dataset.edit;
-		row.classList.remove("editing");
+		if (wasEditing && !linear) render();
+		else showSelection(field);
 		requestAnimationFrame(() => {
 			if (document.activeElement !== field && row.classList.contains("active"))
 				showError(row, results[idx()], false);
 		});
 	};
+	field.addEventListener("compositionstart", () => {
+		field.dataset.composing = "true";
+	});
+	field.addEventListener("compositionend", () => {
+		delete field.dataset.composing;
+		field.dispatchEvent(new Event("input"));
+	});
 	field.oninput = () => {
-		sheet.edit(field.value);
+		sheet.focus(idx());
+		const start = field.selectionStart ?? field.value.length;
+		const end = field.selectionEnd ?? start;
+		const next =
+			structured(field) && field.dataset.composing !== "true"
+				? normalizeFractions(field.value, start, end)
+				: { text: field.value, start, end };
+		sheet.edit(next.text);
+		sheet.rememberCursor(next.end);
+		if (field.value !== next.text) {
+			field.value = next.text;
+			field.setSelectionRange(next.start, next.end);
+		}
 		render();
 		reveal();
 	};
@@ -207,7 +289,7 @@ function render() {
 			el.remove();
 			inputs.delete(id);
 		}
-	sheet.lines.forEach(({ text, id, fraction }, i) => {
+	sheet.lines.forEach(({ text, id, fraction, cursor }, i) => {
 		const active = i === sheet.active;
 		const result = results[i];
 		let row = inputs.get(id);
@@ -219,7 +301,11 @@ function render() {
 		}
 		row.classList.toggle("active", active);
 		const field = get<HTMLInputElement>("input", row);
-		if (field.value !== text) field.value = text;
+		if (field.value !== text) {
+			field.value = text;
+			const caret = Math.min(cursor ?? text.length, text.length);
+			field.setSelectionRange(caret, caret);
+		}
 		field.ariaLabel = `Zeile ${i + 1}`;
 		field.setAttribute("aria-describedby", `error${id}`);
 		get(".error", row).id = `error${id}`;
@@ -227,14 +313,7 @@ function render() {
 		const remove = get<HTMLButtonElement>(".remove", row);
 		remove.ariaLabel = remove.title = `Zeile ${i + 1} löschen`;
 		remove.disabled = sheet.lines.length === 1 && !text;
-		const formula = get(".formula", row);
-		const math = linear || result.error ? "" : result.math;
-		row.classList.toggle("typeset", !!math);
-		if (math && formula.dataset.source !== math) {
-			formula.innerHTML = `<math display="block">${math}</math>`;
-			formula.dataset.source = math;
-		}
-		if (active) showSelection(field);
+		showSelection(field);
 		const answer = get(".answer", row);
 		answer.hidden = !result.value || result.literal === true;
 		const value = get(".value", row);
@@ -275,20 +354,37 @@ function reveal() {
 }
 function focus(caret?: number) {
 	const input = current();
+	if (caret !== undefined && prepareField(input, sheet.active, caret)) {
+		caret = input.selectionStart ?? caret;
+		render();
+	}
 	input.focus({ preventScroll: true });
-	if (caret !== undefined) input.setSelectionRange(caret, caret);
+	if (caret !== undefined) {
+		if (structured(input))
+			caret = closestPosition(caretPositions(input.value), caret);
+		input.setSelectionRange(caret, caret);
+	}
+	showSelection(input);
 	reveal();
 }
 function refresh(caret?: number) {
 	render();
-	focus(caret ?? current().value.length);
+	focus(caret ?? sheet.lines[sheet.active].cursor ?? current().value.length);
 }
 function apply(code: string) {
 	const input = current();
 	const start = input.selectionStart ?? 0,
 		end = input.selectionEnd ?? 0;
 	if (code === "left" || code === "right") {
-		focus(code === "left" ? Math.max(0, start - 1) : end + 1);
+		focus(
+			structured(input)
+				? moveCaret(input.value, start, end, code)
+				: code === "left"
+					? Math.max(0, start !== end ? start : start - 1)
+					: end !== start
+						? end
+						: end + 1,
+		);
 	} else if (code === "enter") {
 		sheet.enter();
 		refresh();
@@ -298,8 +394,12 @@ function apply(code: string) {
 		sheet.focus(Math.max(i - 1, 0));
 		refresh();
 	} else {
-		const next = insert(code, input.value, start, end);
+		const next = structured(input)
+			? editExpression(code, input.value, start, end)
+			: insert(code, input.value, start, end);
+		sheet.rememberCursor(start);
 		sheet.edit(next.text);
+		sheet.rememberCursor(next.caret);
 		refresh(next.caret);
 	}
 }
@@ -376,13 +476,17 @@ document.addEventListener("keydown", (e) => {
 	const input = current();
 	if (e.key === "F2") {
 		e.preventDefault();
-		editSource(input);
+		if (input.dataset.edit === "true") {
+			delete input.dataset.edit;
+			render();
+			focus(sheet.lines[sheet.active].cursor);
+		} else editSource(input);
 		return;
 	}
 	if (e.key === "Escape" && document.activeElement === input) {
 		delete input.dataset.edit;
+		render();
 		focus(input.value.length);
-		showSelection(input);
 		return;
 	}
 	if (document.activeElement !== input) {
@@ -395,8 +499,21 @@ document.addEventListener("keydown", (e) => {
 		refresh();
 	} else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
 		e.preventDefault();
-		sheet.focus(sheet.active + (e.key === "ArrowDown" ? 1 : -1));
-		refresh();
+		const start = input.selectionStart ?? 0;
+		const end = input.selectionEnd ?? start;
+		const caret = structured(input)
+			? moveCaret(
+					input.value,
+					start,
+					end,
+					e.key === "ArrowDown" ? "down" : "up",
+				)
+			: undefined;
+		if (caret !== undefined) focus(caret);
+		else {
+			sheet.focus(sheet.active + (e.key === "ArrowDown" ? 1 : -1));
+			refresh();
+		}
 	} else if (ctrl && e.key === "Delete") {
 		e.preventDefault();
 		sheet.remove(sheet.active);
@@ -404,6 +521,35 @@ document.addEventListener("keydown", (e) => {
 	} else if (e.key === "Backspace" && !input.value && sheet.lines.length > 1) {
 		e.preventDefault();
 		apply("back");
+	} else if (structured(input) && !ctrl && !e.altKey) {
+		if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+			e.preventDefault();
+			const code = e.key === "ArrowLeft" ? "left" : "right";
+			if (e.shiftKey) {
+				const start = input.selectionStart ?? 0;
+				const end = input.selectionEnd ?? start;
+				const backward = input.selectionDirection === "backward";
+				const anchor = backward ? end : start;
+				const position = backward ? start : end;
+				const caret =
+					moveCaret(input.value, position, position, code) ?? position;
+				input.setSelectionRange(
+					Math.min(anchor, caret),
+					Math.max(anchor, caret),
+					caret < anchor ? "backward" : "forward",
+				);
+				showSelection(input);
+			} else apply(code);
+		} else if (
+			e.key === "Backspace" ||
+			e.key === "Delete" ||
+			e.key.length === 1
+		) {
+			e.preventDefault();
+			apply(
+				e.key === "Backspace" ? "back" : e.key === "Delete" ? "delete" : e.key,
+			);
+		}
 	} else if (
 		!ctrl &&
 		e.key === ")" &&

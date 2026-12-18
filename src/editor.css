@@ -1,0 +1,51 @@
+/* The native field provides accessibility, text selection and clipboard/IME
+   support. The same mathematical view is used on either side of focus. */
+.expr.structured input {
+	position: absolute;
+	inset: 0;
+	height: 100%;
+	opacity: 0;
+	pointer-events: none;
+}
+.expr.structured .formula:not([hidden]) {
+	display: flex;
+	min-height: 1.78em;
+	padding: 0.22em 3px;
+	touch-action: pan-y;
+	cursor: text;
+}
+.expr.structured .formula math {
+	padding: 0 2px;
+}
+.expr.structured .formula mtext {
+	font: inherit;
+}
+.editor-caret {
+	/* A zero-width MathML space has no paintable outline in Chromium. */
+	width: 2px;
+	margin-inline: -1px;
+	background: var(--accent);
+	box-shadow:
+		0 2px var(--accent),
+		0 -2px var(--accent);
+}
+@media (forced-colors: active) {
+	.editor-caret {
+		forced-color-adjust: none;
+		background: CanvasText;
+	}
+}
+.editor-slot {
+	background: color-mix(in srgb, currentColor 11%, transparent);
+	border-bottom: 1px dashed currentColor;
+}
+.editor-selection {
+	background: color-mix(in srgb, var(--ring) 40%, transparent);
+}
+.editor-placeholder {
+	color: var(--muted);
+	font:
+		500 0.83em Manrope,
+		sans-serif;
+	white-space: nowrap;
+}
