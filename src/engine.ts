@@ -1,4 +1,3 @@
-import Complex from "complex.js";
 import {
 	CalculatorError,
 	escapeMath,
@@ -8,6 +7,31 @@ import {
 	parse,
 	type Expression,
 } from "./parser.ts";
+import {
+	degreeInverse,
+	degreeTrig,
+	I,
+	N_ONE,
+	N_ZERO,
+	Numeric,
+	number,
+} from "./numeric.ts";
+import {
+	abs,
+	div,
+	E,
+	exactLog,
+	formatReal,
+	integer,
+	integerValue,
+	isNegative,
+	isZero,
+	PI,
+	Rational,
+	type Real,
+	UndefinedValue,
+	undefinedValue,
+} from "./real.ts";
 
 export type Angle = "deg" | "rad";
 export type Result = {
@@ -20,7 +44,6 @@ export type Result = {
 	ans?: string;
 };
 
-type Numeric = number | Complex;
 type Value = Numeric | Numeric[];
 type Context = {
 	degrees: boolean;
@@ -36,157 +59,66 @@ function numeric(value: Value): Numeric {
 	return value;
 }
 
-function complexNumber(value: Numeric): Complex {
-	return typeof value === "number" ? new Complex(value) : value;
+function realNumber(value: Numeric): Real {
+	return value.real ? value.re : undefinedValue();
 }
 
-function realNumber(value: Numeric): number {
-	if (typeof value === "number") return value;
-	return value.im === 0 ? value.re : NaN;
+function wholeNumber(value: Numeric): bigint {
+	return integerValue(realNumber(value)) ?? undefinedValue();
 }
 
-function unaryFunction(
-	value: Numeric,
-	context: Context,
-	real: (value: number) => Numeric,
-	complex: (value: Complex) => Numeric,
-): Numeric {
-	if (typeof value === "number") {
-		const result = real(value);
-		if (!context.complex || typeof result !== "number" || !Number.isNaN(result))
-			return result;
+function factorial(value: Numeric): Numeric {
+	const n = wholeNumber(value);
+	if (n < 0n || n > 170n) undefinedValue();
+	let result = 1n;
+	for (let i = 2n; i <= n; i++) result *= i;
+	return number(result);
+}
+
+function combinations(a: Numeric, b: Numeric, ordered: boolean): Numeric {
+	const n = wholeNumber(a);
+	let k = wholeNumber(b);
+	if (n < 0n || k < 0n || k > n) undefinedValue();
+	if (!ordered && k > n - k) k = n - k;
+	if (k > 1024n) undefinedValue();
+	let result = N_ONE;
+	for (let i = 1n; i <= k; i++) {
+		result = result.mul(number(n - i + 1n));
+		if (!ordered) result = result.div(number(i));
 	}
-	return context.complex ? complex(complexNumber(value)) : NaN;
-}
-
-function factorial(value: Numeric): number {
-	const n = realNumber(value);
-	if (!Number.isInteger(n) || n < 0 || n > 170) return NaN;
-	let result = 1;
-	for (let i = 2; i <= n; i++) result *= i;
 	return result;
 }
 
-function combinations(a: Numeric, b: Numeric, ordered: boolean): number {
-	const n = realNumber(a);
-	let k = realNumber(b);
-	if (
-		!Number.isSafeInteger(n) ||
-		!Number.isSafeInteger(k) ||
-		n < 0 ||
-		k < 0 ||
-		k > n
-	)
-		return NaN;
-	if (!ordered) k = Math.min(k, n - k);
-	if (k > 1024) return NaN;
-	let result = 1;
-	for (let i = 1; i <= k; i++) {
-		result *= ordered ? n - i + 1 : (n - i + 1) / i;
-		if (!Number.isFinite(result)) return NaN;
-	}
-	return Number.isSafeInteger(Math.round(result)) ? Math.round(result) : result;
-}
-
 function binary(op: string, a: Numeric, b: Numeric, context: Context): Numeric {
-	if (op === "npr" || op === "ncr") return combinations(a, b, op === "npr");
-	if (op === "implicit") op = "*";
-	if (typeof a === "number" && typeof b === "number") {
-		switch (op) {
-			case "+":
-				return a + b;
-			case "-":
-				return a - b;
-			case "*":
-				return a * b;
-			case "/":
-				return a / b;
-			case "^": {
-				const result = a ** b;
-				if (!context.complex || !Number.isNaN(result)) return result;
-				return new Complex(a).pow(b);
-			}
-		}
-	}
-	if (!context.complex) return NaN;
-	const left = complexNumber(a);
 	switch (op) {
+		case "npr":
+		case "ncr":
+			return combinations(a, b, op === "npr");
 		case "+":
-			return left.add(b);
+			return a.add(b);
 		case "-":
-			return left.sub(b);
+			return a.sub(b);
 		case "*":
-			return left.mul(b);
+		case "implicit":
+			return a.mul(b);
 		case "/":
-			return left.div(b);
+			return a.div(b);
 		case "^":
-			return left.pow(b);
+			return a.pow(b, context.complex);
 		default:
 			throw new CalculatorError(`Unbekannter Operator: ${op}`);
 	}
 }
 
-function scale(value: Numeric, factor: number): Numeric {
-	return typeof value === "number" ? value * factor : value.mul(factor);
-}
-
 function root(degree: Numeric, value: Numeric, context: Context): Numeric {
-	const n = realNumber(degree);
-	if (
-		typeof value === "number" &&
-		value < 0 &&
-		Number.isInteger(n) &&
-		Math.abs(n % 2) === 1
-	) {
-		return -((-value) ** (1 / n));
-	}
-	if (n === 0) return NaN;
-	return binary("^", value, binary("/", 1, degree, context), context);
-}
-
-function round(value: Numeric, places: Numeric): Numeric {
-	const digits = realNumber(places);
-	if (!Number.isInteger(digits) || Math.abs(digits) > 100) return NaN;
-	const factor = 10 ** digits;
-	const rounded = (x: number) => {
-		const scaled = x * factor;
-		return Number.isFinite(scaled) ? Math.round(scaled) / factor : x;
-	};
-	return typeof value === "number"
-		? rounded(value)
-		: new Complex(rounded(value.re), rounded(value.im));
-}
-
-function trig(
-	name: "sin" | "cos" | "tan",
-	argument: Numeric,
-	context: Context,
-): Numeric {
-	const radians = context.degrees ? scale(argument, Math.PI / 180) : argument;
-	return unaryFunction(
-		radians,
-		context,
-		(value) => {
-			if (name === "tan" && Math.abs(Math.cos(value)) < 1e-15) return NaN;
-			const result = Math[name](value);
-			return Math.abs(value) > 1e-12 && Math.abs(result) < 1e-15 ? 0 : result;
-		},
-		(value) => value[name](),
-	);
-}
-
-function inverseTrig(
-	name: "asin" | "acos" | "atan",
-	value: Numeric,
-	context: Context,
-): Numeric {
-	const radians = unaryFunction(
-		value,
-		context,
-		(argument) => Math[name](argument),
-		(argument) => argument[name](),
-	);
-	return context.degrees ? scale(radians, 180 / Math.PI) : radians;
+	const n = degree.real ? integerValue(degree.re) : undefined;
+	const exponent = N_ONE.div(degree);
+	if (value.real && isNegative(value.re) && n !== undefined && n % 2n !== 0n)
+		return value
+			.scale(integer(-1))
+			.pow(exponent, context.complex)
+			.scale(integer(-1));
+	return value.pow(exponent, context.complex);
 }
 
 function statistics(
@@ -199,22 +131,21 @@ function statistics(
 		0,
 	);
 	if (count > 10000) throw new CalculatorError("Zu viele Listenelemente.");
+	if (!count || (name === "stdev" && count < 2)) undefinedValue();
 	const values = args.flat();
-	if (!count) return NaN;
-	if (name === "mean") {
-		return values.reduce<Numeric>(
-			(sum, value) => binary("+", sum, scale(value, 1 / count), context),
-			0,
-		);
-	}
-	if (name === "stdev" && count < 2) return NaN;
-	const numbers = values.map(realNumber);
-	const mean = numbers.reduce((sum, value) => sum + value / count, 0);
-	const spread = numbers.reduce(
-		(norm, value) => Math.hypot(norm, value - mean),
-		0,
-	);
-	return spread / Math.sqrt(name === "stdev" ? count - 1 : count);
+	const mean = values
+		.reduce((sum, value) => sum.add(value), N_ZERO)
+		.div(number(count));
+	if (name === "mean") return mean;
+	realNumber(mean);
+	const squares = values.reduce((sum, value) => {
+		realNumber(value);
+		const deviation = value.sub(mean);
+		return sum.add(deviation.mul(deviation));
+	}, N_ZERO);
+	return squares
+		.div(number(name === "stdev" ? count - 1 : count))
+		.sqrt(context.complex);
 }
 
 function functionValue(name: string, args: Value[], context: Context): Numeric {
@@ -240,38 +171,39 @@ function functionValue(name: string, args: Value[], context: Context): Numeric {
 	const b = values[1];
 	switch (name) {
 		case "sqrt":
-			return unaryFunction(a, context, Math.sqrt, (value) => value.sqrt());
+			return a.sqrt(context.complex);
 		case "root":
 			return root(a, b, context);
 		case "abs":
-			return typeof a === "number" ? Math.abs(a) : a.abs();
+			return new Numeric(a.abs());
 		case "sin":
 		case "cos":
 		case "tan":
-			return trig(name, a, context);
+			return context.degrees
+				? new Numeric(degreeTrig(name, realNumber(a)))
+				: a.trig(name);
 		case "asin":
 		case "acos":
 		case "atan":
-			return inverseTrig(name, a, context);
+			return context.degrees
+				? new Numeric(degreeInverse(name, realNumber(a)))
+				: a.inverseTrig(name, context.complex);
 		case "exp":
-			return unaryFunction(a, context, Math.exp, (value) => value.exp());
+			return a.exp();
 		case "ln":
-			return unaryFunction(a, context, Math.log, (value) => value.log());
+			return a.log(context.complex);
 		case "log": {
-			if (b === undefined)
-				return unaryFunction(a, context, Math.log10, (value) =>
-					value.log().div(Math.LN10),
-				);
-			const numerator = unaryFunction(a, context, Math.log, (value) =>
-				value.log(),
-			);
-			const denominator = unaryFunction(b, context, Math.log, (value) =>
-				value.log(),
-			);
-			return binary("/", numerator, denominator, context);
+			const base = b ?? number(10);
+			const exact = a.real && base.real ? exactLog(a.re, base.re) : undefined;
+			return exact
+				? new Numeric(exact)
+				: a.log(context.complex).div(base.log(context.complex));
 		}
-		case "round":
-			return round(a, b ?? 0);
+		case "round": {
+			const places = wholeNumber(b ?? N_ZERO);
+			if (places < -100n || places > 100n) undefinedValue();
+			return a.round(places);
+		}
 		case "npr":
 			return combinations(a, b, true);
 		case "ncr":
@@ -287,11 +219,11 @@ function nameValue(name: string, context: Context): Value {
 	switch (name.toLowerCase()) {
 		case "π":
 		case "pi":
-			return Math.PI;
+			return new Numeric(PI);
 		case "e":
-			return Math.E;
+			return new Numeric(E);
 		case "i":
-			if (context.complex) return new Complex(0, 1);
+			if (context.complex) return I;
 			throw new CalculatorError("Aktiviere den komplexen Modus für i.");
 		case "ans":
 			if (context.ans !== undefined) return context.ans;
@@ -302,15 +234,18 @@ function nameValue(name: string, context: Context): Value {
 	throw new CalculatorError(`Unbekannte Variable: ${name}`);
 }
 
+// Parentheses and a leading sign do not change a percentage operand's
+// meaning. Other operators/functions evaluate it as an ordinary fraction.
+function percentageOperand(expression: Expression): boolean {
+	if (expression.kind === "group" || expression.kind === "unary")
+		return percentageOperand(expression.body);
+	return expression.kind === "postfix" && expression.op === "%";
+}
+
 function expressionValue(expression: Expression, context: Context): Value {
 	switch (expression.kind) {
 		case "number":
-			return Number(
-				expression.text
-					.replace(",", ".")
-					.replaceAll("−", "-")
-					.replaceAll("–", "-"),
-			);
+			return new Numeric(Rational.parse(expression.text));
 		case "name":
 			return nameValue(expression.name, context);
 		case "reference": {
@@ -339,17 +274,22 @@ function expressionValue(expression: Expression, context: Context): Value {
 			);
 		case "unary": {
 			const value = numeric(expressionValue(expression.body, context));
-			return expression.op === "-" ? scale(value, -1) : value;
+			return expression.op === "-" ? value.scale(integer(-1)) : value;
 		}
 		case "postfix": {
 			const value = numeric(expressionValue(expression.body, context));
 			if (expression.op === "!") return factorial(value);
-			if (expression.op === "%") return scale(value, 0.01);
-			return context.degrees ? value : scale(value, Math.PI / 180);
+			if (expression.op === "%") return value.div(number(100));
+			return context.degrees ? value : value.scale(div(PI, integer(180)));
 		}
 		case "binary": {
 			const a = numeric(expressionValue(expression.left, context));
-			const b = numeric(expressionValue(expression.right, context));
+			let b = numeric(expressionValue(expression.right, context));
+			if (
+				(expression.op === "+" || expression.op === "-") &&
+				percentageOperand(expression.right)
+			)
+				b = a.mul(b);
 			return binary(expression.op, a, b, context);
 		}
 		case "call":
@@ -361,29 +301,14 @@ function expressionValue(expression: Expression, context: Context): Value {
 	}
 }
 
-function formatNumber(value: number): string {
-	if (!Number.isFinite(value)) return "undefiniert";
-	if (value === 0) return "0";
-	const magnitude = Math.abs(value);
-	const text =
-		magnitude >= 1e-10 && magnitude < 1e15
-			? value.toFixed(10).replace(/\.?0+$/, "")
-			: value.toExponential(10).replace(/\.?0+e/, "e");
-	return text.replace(".", ",").replaceAll("-", "−");
-}
-
 function formatNumeric(value: Numeric): string {
-	if (typeof value === "number") return formatNumber(value);
-	if (!Number.isFinite(value.re) || !Number.isFinite(value.im))
-		return "undefiniert";
-	const tolerance = 1e-14 * Math.max(Math.abs(value.re), Math.abs(value.im));
-	const re = Math.abs(value.re) < tolerance ? 0 : value.re;
-	const im = Math.abs(value.im) < tolerance ? 0 : value.im;
-	if (im === 0) return formatNumber(re);
-	const magnitude = formatNumber(Math.abs(im));
+	if (value.real) return formatReal(value.re);
+	const magnitude = formatReal(abs(value.im));
 	const imaginary = magnitude === "1" ? "i" : `${magnitude}i`;
-	if (re === 0) return (im < 0 ? "−" : "") + imaginary;
-	return formatNumber(re) + (im < 0 ? " − " : " + ") + imaginary;
+	if (isZero(value.re)) return (isNegative(value.im) ? "−" : "") + imaginary;
+	return (
+		formatReal(value.re) + (isNegative(value.im) ? " − " : " + ") + imaginary
+	);
 }
 
 function format(value: Value): string {
@@ -393,41 +318,14 @@ function format(value: Value): string {
 }
 
 function fraction(value: Value): [string, string] | undefined {
-	if (Array.isArray(value)) return undefined;
-	const n = realNumber(value);
-	const magnitude = Math.abs(n);
 	if (
-		!Number.isFinite(n) ||
-		Number.isInteger(n) ||
-		magnitude > Number.MAX_SAFE_INTEGER
+		Array.isArray(value) ||
+		!value.real ||
+		!(value.re instanceof Rational) ||
+		value.re.d === 1n
 	)
 		return undefined;
-
-	let p = 1;
-	let q = 0;
-	let previousP = 0;
-	let previousQ = 1;
-	let rest = magnitude;
-	for (let iteration = 0; iteration < 32; iteration++) {
-		const integer = Math.floor(rest);
-		const numerator = integer * p + previousP;
-		const denominator = integer * q + previousQ;
-		if (denominator > 100000 || !Number.isSafeInteger(numerator)) break;
-		if (
-			numerator !== 0 &&
-			denominator !== 1 &&
-			Math.abs(numerator / denominator - magnitude) <=
-				Math.max(1e-12, 2 * Number.EPSILON * magnitude)
-		) {
-			return [(n < 0 ? "−" : "") + numerator, String(denominator)];
-		}
-		[previousP, p] = [p, numerator];
-		[previousQ, q] = [q, denominator];
-		const remainder = rest - integer;
-		if (remainder === 0) break;
-		rest = 1 / remainder;
-	}
-	return undefined;
+	return [value.re.n.toString().replace("-", "−"), value.re.d.toString()];
 }
 
 export function evaluate(
@@ -455,14 +353,20 @@ export function evaluate(
 				result.fraction = fraction(value);
 				context.ans = value;
 			} catch (error) {
-				if (!result.math) result.math = `<mtext>${escapeMath(line)}</mtext>`;
-				if (error instanceof CalculatorError && error.incomplete) {
-					result.incomplete = true;
+				value = undefined;
+				if (error instanceof UndefinedValue) {
+					result.value = "undefiniert";
+					result.literal = false;
+				} else {
+					if (!result.math) result.math = `<mtext>${escapeMath(line)}</mtext>`;
+					if (error instanceof CalculatorError && error.incomplete) {
+						result.incomplete = true;
+					}
+					result.error =
+						error instanceof CalculatorError
+							? error.message
+							: "Berechnung fehlgeschlagen.";
 				}
-				result.error =
-					error instanceof CalculatorError
-						? error.message
-						: "Berechnung fehlgeschlagen.";
 			}
 		}
 		context.rows.push(value);

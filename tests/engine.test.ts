@@ -61,8 +61,8 @@ test("rounding and scientific notation across display boundaries", () => {
 	]);
 	assert.deepEqual(values("999999999999999", "1e15", "-1,25E+16"), [
 		"999999999999999",
-		"1e+15",
-		"−1,25e+16",
+		"1000000000000000",
+		"−12500000000000000",
 	]);
 	const scientific = run("-2,5e-12").value;
 	assert.equal(scientific, "−2,5e−12");

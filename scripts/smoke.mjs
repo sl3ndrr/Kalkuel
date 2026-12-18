@@ -82,6 +82,13 @@ try {
 	await first.press("Shift+F10");
 	await page.getByRole("menuitem", { name: "Als LaTeX kopieren" }).waitFor();
 	await page.keyboard.press("Escape");
+	await first.fill("123456789*987654321");
+	assert.equal(
+		await page.locator(".value").textContent(),
+		"121932631112635269",
+	);
+	await first.fill("200+10%+5%");
+	assert.equal(await page.locator(".value").textContent(), "231");
 	await first.fill("1000+0,5");
 	await first.press("Enter");
 	await page.getByRole("button", { name: /^Ergebnis 1000,5 / }).tap();
