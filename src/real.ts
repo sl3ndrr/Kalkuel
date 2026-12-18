@@ -2,7 +2,7 @@ import { Decimal } from "decimal.js";
 
 // Keep intermediate fractions bounded as well as input literals. Decimal's
 // exponent range is wider so we can detect overflow and underflow ourselves.
-const MAX_DIGITS = 4096;
+export const MAX_DIGITS = 4096;
 export const MAX_POWER = 32768n;
 const PRECISION = 64;
 Decimal.set({ precision: PRECISION, rounding: Decimal.ROUND_HALF_EVEN });

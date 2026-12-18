@@ -26,6 +26,7 @@ import {
 	integerValue,
 	isNegative,
 	isZero,
+	MAX_DIGITS,
 	PI,
 	Rational,
 	type Real,
@@ -67,11 +68,20 @@ function wholeNumber(value: Numeric): bigint {
 	return integerValue(realNumber(value)) ?? undefinedValue();
 }
 
+const factorialResultLimit = 10n ** BigInt(MAX_DIGITS);
+
 function factorial(value: Numeric): Numeric {
 	const n = wholeNumber(value);
-	if (n < 0n || n > 170n) undefinedValue();
+	if (n < 0n) undefinedValue();
 	let result = 1n;
-	for (let i = 2n; i <= n; i++) result *= i;
+	for (let i = 2n; i <= n; i++) {
+		result *= i;
+		// Stop as soon as the exact integer would exceed the Rational limit.
+		if (result >= factorialResultLimit)
+			throw new CalculatorError(
+				`Fakultät außerhalb des Rechenbereichs (maximal ${MAX_DIGITS} Ziffern).`,
+			);
+	}
 	return number(result);
 }
 

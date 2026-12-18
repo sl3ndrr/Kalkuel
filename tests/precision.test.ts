@@ -119,6 +119,44 @@ test("real and imaginary components use exact arithmetic and precise principal v
 	assert.equal(run("0^(1+i)", "rad", true).value, "0");
 });
 
+test("factorials remain exact beyond 170 and work through row references", () => {
+	const factorial170 = BigInt(
+		"7257415615307998967396728211129263114716991681296451376543577798900561843401" +
+			"7061578523507492426174595114909912378385207766660225654427530253289007732075" +
+			"1090240043028005829560396661259965825710439855829425756896631343961226257109" +
+			"4946806711205568880457193340212661452800000000000000000000000000000000000000" +
+			"000",
+	);
+	assert.deepEqual(values("170!", "171!", "172!", "#2/#1", "#3/#2"), [
+		factorial170.toString(),
+		(factorial170 * 171n).toString(),
+		(factorial170 * 171n * 172n).toString(),
+		"171",
+		"172",
+	]);
+});
+
+test("factorial overflow reports the calculation range and preserves prior results", () => {
+	const rows = evaluate(
+		["1494!", "1495!", "1000000000000!", "ans/#1", "#2", "1493!", "#1/#6"],
+		"deg",
+		false,
+	);
+	assert.equal(rows[0].value?.length, 4096);
+	assert.equal(rows[0].error, undefined);
+	for (const row of rows.slice(1, 3)) {
+		assert.equal(row.value, undefined);
+		assert.equal(
+			row.error,
+			"Fakultät außerhalb des Rechenbereichs (maximal 4096 Ziffern).",
+		);
+		assert.equal(row.incomplete, undefined);
+	}
+	assert.equal(rows[3].value, "1");
+	assert.ok(rows[4].error);
+	assert.equal(rows[6].value, "1494");
+});
+
 test("resource limits and mathematical errors do not poison following rows", () => {
 	const rows = evaluate(
 		[

@@ -28,6 +28,7 @@ test("arithmetic precedence, associativity and operator aliases", () => {
 		"8",
 		"64",
 	]);
+	assert.equal(run("0^0").value, "1");
 	assert.deepEqual(values("3(2+1)", "6×4÷2−3·2", "3²+2³", "√9+3", "100*7%"), [
 		"9",
 		"6",
@@ -54,6 +55,7 @@ test("rounding and scientific notation across display boundaries", () => {
 		"12,35",
 		"1200",
 	]);
+	assert.equal(run("round(-1.5)").value, "−1");
 	assert.deepEqual(values("2,5e−3+0,0075", "1e-10", "1e-11"), [
 		"0,01",
 		"0,0000000001",
@@ -114,13 +116,18 @@ test("statistics, list arguments and combinatorics", () => {
 	near("2*5 nCr 2", 20);
 });
 
+test("relative percentages compound according to the existing convention", () => {
+	assert.deepEqual(values("100+10%+10%", "50%+50%"), ["121", "0,75"]);
+});
+
 test("mathematical limits and complex arithmetic", () => {
 	for (const expression of [
 		"1/0",
 		"sqrt(-4)",
 		"tan(90)",
 		"(-1)!",
-		"171!",
+		"(1/2)!",
+		"(-8)^(1/3)",
 		"nCr(3;4)",
 		"root(0;8)",
 		"log(8;1)",
@@ -141,6 +148,7 @@ test("mathematical limits and complex arithmetic", () => {
 		["2i", "−1", "−1", "0,5 − 0,5i", "1"],
 	);
 	assert.ok(run("i").error);
+	assert.equal(evaluate(["i!"], "rad", true)[0].value, "undefiniert");
 });
 
 test("assignments, lists and references are evaluated in sheet order", () => {
