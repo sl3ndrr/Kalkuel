@@ -4,11 +4,13 @@ import { readFile } from "node:fs/promises";
 import { strict as assert } from "node:assert";
 import { extname } from "node:path";
 import { once } from "node:events";
+import { toPlain } from "../src/latex.ts";
 const mime = {
 	".html": "text/html",
 	".js": "text/javascript",
 	".css": "text/css",
 	".svg": "image/svg+xml",
+	".png": "image/png",
 	".woff2": "font/woff2",
 };
 const server = createServer(async (req, res) => {
@@ -28,6 +30,143 @@ const server = createServer(async (req, res) => {
 await once(server, "listening");
 const url = `http://127.0.0.1:${server.address().port}/Kalkuel/`;
 let browser;
+async function checkPhone(userAgent, labels) {
+	const phone = await browser.newPage({
+		userAgent,
+		viewport: { width: 375, height: 812 },
+		hasTouch: true,
+	});
+	phone.setDefaultTimeout(5000);
+	await phone.goto(url);
+	const notice = phone.locator(".phone-page");
+	assert.equal(await notice.locator(".phone-eyebrow").textContent(), "HINWEIS");
+	assert.equal(
+		await notice.locator("h1").textContent(),
+		"Kalkül ist für größere Bildschirme gemacht",
+	);
+	assert.deepEqual(
+		await notice.locator(".phone-app strong").allTextContents(),
+		labels,
+	);
+	for (const [store, host] of [
+		["Google Play", "play.google.com"],
+		["App Store", "apps.apple.com"],
+	]) {
+		const link = notice.getByRole("link", { name: new RegExp(store) });
+		assert.equal(new URL(await link.getAttribute("href")).host, host);
+		assert.ok(
+			await link.locator("img").evaluate(async (img) => {
+				await img.decode();
+				return (
+					new URL(img.src).origin === location.origin && img.naturalWidth > 0
+				);
+			}),
+		);
+	}
+	await notice.getByRole("link", { name: "Kalkül im Browser öffnen" }).tap();
+	await phone.getByRole("textbox").first().waitFor();
+	await phone.close();
+}
+
+async function checkFractions(page, field) {
+	const formula = page.locator(".active .formula:visible");
+	const fraction = formula.locator("mfrac");
+	const result = page.locator(".active .value");
+	const font = () =>
+		formula.locator("math").evaluate((el) => getComputedStyle(el).fontFamily);
+	await field.fill("");
+	await page.keyboard.type("12+6");
+	const family = await font();
+	await page.keyboard.press("/");
+	await fraction.locator(":scope > :last-child .editor-caret").waitFor();
+	assert.equal(
+		await fraction.locator(":scope > :first-child").textContent(),
+		"12+6",
+	);
+	await page.keyboard.type("2+1");
+	assert.equal(await result.textContent(), "6");
+	await page.keyboard.press("ArrowUp");
+	await fraction.locator(":scope > :first-child .editor-caret").waitFor();
+	await page.keyboard.press("ArrowDown");
+	await page.keyboard.press("ArrowRight");
+	await page.keyboard.press("(");
+	assert.equal(await formula.locator("mo").first().textContent(), "(");
+	assert.equal(await formula.locator("mo").last().textContent(), ")");
+	await page.keyboard.type("+4");
+	assert.equal(await result.textContent(), "10");
+	assert.equal(await font(), family);
+	await fraction.locator("mn").first().tap();
+	await fraction.locator(":scope > :first-child .editor-caret").waitFor();
+	await page.keyboard.press("ArrowDown");
+	await fraction.locator(":scope > :last-child .editor-caret").waitFor();
+	await field.fill("");
+	for (const key of ["8", "frac", "4", "right", "+", "1"])
+		await page.locator(`[data-code="${key}"]`).tap();
+	assert.equal(await result.textContent(), "3");
+	assert.equal(await fraction.count(), 1);
+	await field.press("F2");
+	assert.equal(await formula.isVisible(), false);
+	await field.press("Escape");
+	await fraction.waitFor();
+	await field.fill("");
+	await page.keyboard.type("(-8)^(1/3");
+	await page.keyboard.press("ArrowRight");
+	await page.keyboard.press(")");
+	assert.equal(await result.textContent(), "undefiniert");
+	await formula.locator("msup mfrac").waitFor();
+}
+
+async function checkExpanded(page) {
+	await page.setViewportSize({ width: 1280, height: 900 });
+	const handle = page.getByRole("separator", { name: "Tastaturhöhe ändern" });
+	const height = () =>
+		page.locator("#keys").evaluate((keys) => keys.offsetHeight);
+	const expand = page.locator("#expand");
+	const toggle = () =>
+		expand.evaluate((button) => {
+			button.click();
+			return document
+				.querySelector("main")
+				.getAnimations()
+				.some((a) => a.id === "layout-resize");
+		});
+	assert.equal(await handle.isVisible(), false);
+	assert.equal(await toggle(), false, "Reduzierte Bewegung ist aktiv");
+	await handle.waitFor();
+	const before = await height();
+	const rect = await handle.boundingBox();
+	const x = rect.x + rect.width / 2;
+	const y = rect.y + rect.height / 2;
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	await page.mouse.move(x, y - 64, { steps: 4 });
+	await page.mouse.up();
+	const after = await height();
+	assert.ok(after > before);
+	await page.reload();
+	await handle.waitFor();
+	assert.equal(await height(), after);
+	await handle.press("ArrowDown");
+	assert.ok((await height()) < after);
+	await handle.press("Home");
+	assert.equal(
+		await height(),
+		Number(await handle.getAttribute("aria-valuemin")),
+	);
+	await handle.press("End");
+	assert.equal(
+		await height(),
+		Number(await handle.getAttribute("aria-valuemax")),
+	);
+	assert.ok(
+		await page.locator("#rows").evaluate((el) => el.clientHeight >= 94),
+	);
+	await page.emulateMedia({ reducedMotion: "no-preference" });
+	assert.equal(await toggle(), true);
+	assert.equal(await handle.isVisible(), false);
+	assert.equal(await toggle(), true);
+}
+
 try {
 	browser = await chromium.launch(
 		process.env.CHROME_PATH
@@ -35,6 +174,8 @@ try {
 			: { channel: process.platform === "linux" ? "chrome" : "msedge" },
 	);
 	console.log("Chromium", browser.version());
+	await checkPhone("Android Mobile", ["Für Android", "Für iOs"]);
+	await checkPhone("iPhone", ["Für iOs", "Für Android"]);
 	const page = await browser.newPage({
 		viewport: { width: 390, height: 844 },
 		hasTouch: true,
@@ -76,12 +217,21 @@ try {
 			new ClipboardEvent("paste", { bubbles: true, clipboardData: data }),
 		);
 	});
-	assert.equal(await first.inputValue(), "2/3*7+1/3*4.5");
+	assert.equal(toPlain(await first.inputValue()), "2/3*7+1/3*4.5");
 	assert.equal(await page.locator(".formula:visible mfrac").count(), 2);
 	assert.equal(await page.locator(".value").textContent(), "6,1666666667");
 	await first.press("Shift+F10");
 	await page.getByRole("menuitem", { name: "Als LaTeX kopieren" }).waitFor();
 	await page.keyboard.press("Escape");
+	for (const n of [170, 171, 172]) {
+		await first.fill(`${n}!`);
+		assert.match(await page.locator(".value").textContent(), /^\d{307,312}$/);
+	}
+	await first.fill("1495!");
+	await page.getByText(/Fakultät außerhalb des Rechenbereichs/).waitFor();
+	await first.fill("(-1)!");
+	assert.equal(await page.locator(".value").textContent(), "undefiniert");
+	await checkFractions(page, first);
 	await first.fill("123456789*987654321");
 	assert.equal(
 		await page.locator(".value").textContent(),
@@ -113,6 +263,8 @@ try {
 	assert.equal(await root.getAttribute("data-theme"), "dark");
 	await page.emulateMedia({ colorScheme: "light" });
 	await page.locator('html[data-theme="light"]').waitFor();
+	await page.keyboard.press("Escape");
+	await checkExpanded(page);
 	assert.deepEqual(errors, []);
 	console.log("Smoke-Test bestanden.");
 } finally {
