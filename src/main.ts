@@ -627,7 +627,10 @@ document.addEventListener("pointerup", (e) => {
 });
 const expand = get<HTMLButtonElement>("#expand");
 const keypadLayout = get<HTMLButtonElement>("#keypad-layout");
-const syncKeypadSize = setupKeypadResize(load, save);
+const { sync: syncKeypadSize, motion: keypadMotion } = setupKeypadResize(
+	load,
+	save,
+);
 function syncSize() {
 	const expanded = root.classList.contains("expanded");
 	expand.replaceChildren(icon(expanded ? Minimize2 : Maximize2));
@@ -643,6 +646,7 @@ function syncSize() {
 		: "Tastatur nach rechts schieben";
 }
 expand.onclick = () => {
+	keypadMotion.cancel();
 	resizeLayout(get("main"), () => {
 		save("expanded", String(root.classList.toggle("expanded")));
 		syncSize();
@@ -650,9 +654,12 @@ expand.onclick = () => {
 	});
 };
 keypadLayout.onclick = () => {
-	save("side-keypad", String(root.classList.toggle("side-keypad")));
-	syncSize();
-	syncKeypadSize();
+	keypadMotion.toggle(() => {
+		save("side-keypad", String(root.classList.toggle("side-keypad")));
+		syncSize();
+		syncKeypadSize();
+	});
+	move(get("svg", keypadLayout), "rotate(180deg)", 360, 0, false);
 };
 syncSize();
 const customMenu = get<HTMLInputElement>("#context-menu");

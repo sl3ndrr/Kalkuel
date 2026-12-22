@@ -596,7 +596,7 @@ button:active:not(:disabled) {
 }
 #keys > div {
 	display: grid;
-	gap: var(--gap);
+	gap: inherit;
 	grid-template-columns: repeat(9, minmax(0, 1fr));
 }
 #keys.functions > div {
@@ -1030,6 +1030,21 @@ button:active:not(:disabled) {
 	outline-offset: -3px;
 	z-index: 1;
 }
+@property --key-h {
+	syntax: "<length>";
+	inherits: true;
+	initial-value: 54px;
+}
+@property --key-font {
+	syntax: "<length>";
+	inherits: true;
+	initial-value: 16px;
+}
+@property --key-icon {
+	syntax: "<length>";
+	inherits: true;
+	initial-value: 21px;
+}
 .expanded #keys {
 	--key-h: var(--resized-key-height, var(--key-height));
 	--key-font: clamp(
@@ -1087,6 +1102,9 @@ button:active:not(:disabled) {
 @media (min-width: 1024px) {
 	.expanded .deck {
 		position: relative;
+		justify-self: end;
+		width: 100%;
+		container-type: inline-size;
 		padding-left: 52px;
 	}
 	.expanded #keypad-layout {
@@ -1110,18 +1128,38 @@ button:active:not(:disabled) {
 		height: 24px;
 		stroke-width: 2.4;
 	}
-	.expanded.side-keypad .calculator {
+	@media (prefers-reduced-motion: no-preference) {
+		.expanded #keypad-resizer {
+			transition: opacity 160ms ease;
+		}
+		#keypad-layout svg {
+			transition: translate 180ms ease-out;
+		}
+		#keypad-layout:hover svg {
+			translate: 2px;
+		}
+		.side-keypad #keypad-layout:hover svg {
+			translate: -2px;
+		}
+	}
+	.expanded:is(.side-keypad, .keypad-shifting) .calculator {
 		position: relative;
 		container-type: inline-size;
 		--side-width: max(390px, 33.333cqw);
+	}
+	.expanded.side-keypad .calculator {
 		grid-template-rows: minmax(0, 1fr);
 	}
 	.expanded.side-keypad #rows {
 		grid-area: 1 / 1;
 		border-radius: var(--r);
 	}
-	.expanded.side-keypad :is(.beside-keypad, .beside-keypad ~ .row) {
-		margin-right: calc(var(--side-width) + 8px);
+	.expanded:is(.side-keypad, .keypad-shifting)
+		:is(.beside-keypad, .beside-keypad ~ .row) {
+		margin-right: calc(var(--moving-width, var(--side-width)) + 8px);
+	}
+	.keypad-shifting #keypad-resizer {
+		opacity: 0;
 	}
 	.expanded.side-keypad #keypad-resizer {
 		display: none;
@@ -1136,40 +1174,41 @@ button:active:not(:disabled) {
 		overflow: auto;
 		padding: 12px 12px 12px 52px;
 		border-radius: 24px;
-		container-type: inline-size;
 	}
-	.expanded.side-keypad .toolbar {
-		flex-wrap: wrap;
-		gap: 7px;
-		margin-bottom: 12px;
-	}
-	.expanded.side-keypad .layers .long {
-		display: none;
-	}
-	.expanded.side-keypad .toolbar :where(.switch) button {
-		height: 34px;
-		padding-inline: 8px;
-	}
-	@container (max-width: 350px) {
-		.expanded.side-keypad .toolbar :where(.switch) button {
-			padding-inline: 5px;
+	@container (max-width: 760px) {
+		.expanded .toolbar {
+			flex-wrap: wrap;
+			gap: 7px;
+			margin-bottom: 12px;
 		}
-	}
-	.expanded.side-keypad .tools {
-		margin-left: auto;
-		padding-left: 0;
-		gap: 2px;
-	}
-	.expanded.side-keypad .tools::before {
-		display: none;
-	}
-	.expanded.side-keypad .tools button {
-		width: 32px;
-		height: 32px;
-	}
-	.expanded.side-keypad .tools svg {
-		width: 18px;
-		height: 18px;
+		.expanded .layers .long {
+			display: none;
+		}
+		.expanded .toolbar :where(.switch) button {
+			height: 34px;
+			padding-inline: 8px;
+		}
+		@container (max-width: 350px) {
+			.expanded .toolbar :where(.switch) button {
+				padding-inline: 5px;
+			}
+		}
+		.expanded .tools {
+			margin-left: auto;
+			padding-left: 0;
+			gap: 2px;
+		}
+		.expanded .tools::before {
+			display: none;
+		}
+		.expanded .tools button {
+			width: 32px;
+			height: 32px;
+		}
+		.expanded .tools svg {
+			width: 18px;
+			height: 18px;
+		}
 	}
 	.expanded.side-keypad #keys {
 		--gap: clamp(4px, 1.3cqw, 9px);

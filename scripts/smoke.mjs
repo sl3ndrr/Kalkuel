@@ -580,6 +580,13 @@ async function checkExpanded(page) {
 	await input.fill(Array(30).fill("12").join("+"));
 	await input.press("End");
 	await side.click();
+	assert.equal(
+		await deck.evaluate((el) =>
+			el.getAnimations().some((a) => a.id === "keypad-resize"),
+		),
+		false,
+		"Reduzierte Bewegung deaktiviert die Tastaturanimation",
+	);
 	await page.waitForFunction(() => {
 		const formula = document.querySelector(".active .formula");
 		const caret = formula.querySelector(".editor-caret");
@@ -638,6 +645,44 @@ async function checkExpanded(page) {
 	assert.equal(await height(), previousHeight);
 	assert.equal(await side.getAttribute("aria-pressed"), "false");
 	await page.emulateMedia({ reducedMotion: "no-preference" });
+	// Sample both directions deterministically, including the saved height.
+	for (const compact of [true, false]) {
+		const middle = await side.evaluate(async (button) => {
+			button.click();
+			const animations = document
+				.getAnimations()
+				.filter((a) => a.id === "keypad-resize");
+			for (const animation of animations) {
+				animation.pause();
+				animation.currentTime = 200;
+			}
+			await new Promise((resolve) =>
+				requestAnimationFrame(() => requestAnimationFrame(resolve)),
+			);
+			const deck = document.querySelector(".deck").getBoundingClientRect();
+			const row = document.querySelector(".row.active").getBoundingClientRect();
+			for (const animation of animations) animation.finish();
+			return {
+				width: deck.width,
+				clear: row.bottom <= deck.top || row.right <= deck.left,
+			};
+		});
+		assert.ok(middle.width > keyboard.width && middle.width < stacked.width);
+		assert.ok(middle.clear);
+		await page.locator("html:not(.keypad-shifting)").waitFor();
+		assert.equal(
+			(await deck.boundingBox()).width,
+			compact ? keyboard.width : stacked.width,
+		);
+	}
+	assert.equal(await height(), previousHeight);
+	await side.evaluate((button) => {
+		button.click();
+		button.click();
+	});
+	await page.locator("html:not(.keypad-shifting)").waitFor();
+	assert.equal(await side.getAttribute("aria-pressed"), "false");
+	assert.equal(await height(), previousHeight);
 	assert.equal(await toggle(), true);
 	assert.equal(await handle.isVisible(), false);
 	assert.equal(await toggle(), true);
