@@ -81,19 +81,20 @@ async function checkFractions(page, field) {
 	await fraction.locator(":scope > :last-child .editor-caret").waitFor();
 	assert.equal(
 		await fraction.locator(":scope > :first-child").textContent(),
-		"12+6",
+		"6",
 	);
 	await page.keyboard.type("2+1");
-	assert.equal(await result.textContent(), "6");
+	assert.equal(await result.textContent(), "14");
 	await page.keyboard.press("ArrowUp");
 	await fraction.locator(":scope > :first-child .editor-caret").waitFor();
 	await page.keyboard.press("ArrowDown");
+	await page.keyboard.press("End");
 	await page.keyboard.press("ArrowRight");
 	await page.keyboard.press("(");
-	assert.equal(await formula.locator("mo").first().textContent(), "(");
+	assert.equal(await formula.locator("mo").nth(1).textContent(), "(");
 	assert.equal(await formula.locator("mo").last().textContent(), ")");
 	await page.keyboard.type("+4");
-	assert.equal(await result.textContent(), "10");
+	assert.equal(await result.textContent(), "18");
 	assert.equal(await font(), family);
 	await fraction.locator("mn").first().tap();
 	await fraction.locator(":scope > :first-child .editor-caret").waitFor();
@@ -114,6 +115,213 @@ async function checkFractions(page, field) {
 	await page.keyboard.press(")");
 	assert.equal(await result.textContent(), "undefiniert");
 	await formula.locator("msup mfrac").waitFor();
+}
+
+async function checkEditing(page, field) {
+	const formula = page.locator(".active .formula:visible");
+	const result = page.locator(".active .value");
+	const type = async (keys) => {
+		await field.fill("");
+		await page.keyboard.type(keys);
+	};
+	for (const [keys, expected] of [
+		["1+2/3", "1,6666666667"],
+		["2*3/4", "1,5"],
+		["1/2+1", "0,3333333333"],
+		["2^-1+1", "1,5"],
+		["2^1/2", "1,4142135624"],
+		["sqrt9", "3"],
+		["|-3", "3"],
+		["(2+3)*2", "10"],
+		[",5+1", "1,5"],
+		[".5+1", "1,5"],
+		["sin30", "0,5"],
+		["1.000+1", "1001"],
+		["1.5+1", "2,5"],
+	]) {
+		await type(keys);
+		assert.equal(await result.textContent(), expected, keys);
+	}
+	await type("2^3");
+	await formula.locator("msup > :last-child .editor-caret").waitFor();
+	await page.keyboard.press("ArrowRight");
+	assert.equal(await formula.locator("msup .editor-caret").count(), 0);
+	await page.keyboard.type("4");
+	assert.equal(await result.textContent(), "32");
+	await type("1/2");
+	await page.keyboard.press("Tab");
+	assert.equal(
+		await field.evaluate((el) => el === document.activeElement),
+		true,
+	);
+	await page.keyboard.type("+1");
+	assert.equal(await result.textContent(), "1,5");
+	await page.keyboard.press("Tab");
+	assert.equal(
+		await field.evaluate((el) => el === document.activeElement),
+		false,
+	);
+	await type("1/23");
+	await page.keyboard.press("Home");
+	await page.keyboard.type("4");
+	await page.keyboard.press("End");
+	await page.keyboard.type("5");
+	assert.equal(toPlain(await field.inputValue()), "1/4235");
+	await page.keyboard.press("Shift+Tab");
+	assert.equal(await field.evaluate((el) => el.selectionStart), 0);
+	await type("2+3");
+	await page.keyboard.press("Home");
+	await page.keyboard.type("(");
+	assert.equal(await field.inputValue(), "(2+3)");
+	assert.equal(await field.evaluate((el) => el.selectionStart), 1);
+	await type("2+3");
+	await page.keyboard.press("Shift+Home");
+	await page.keyboard.type("(");
+	assert.equal(await field.inputValue(), "(2+3)");
+	await type("2pi");
+	await page.keyboard.press("Backspace");
+	assert.equal(await field.inputValue(), "2");
+	await type("12/");
+	await page.keyboard.press("Backspace");
+	assert.equal(await field.inputValue(), "12");
+	await type("1234");
+	await page.keyboard.press("Shift+ArrowLeft");
+	await page.keyboard.press("Shift+ArrowLeft");
+	await page.keyboard.type("9");
+	assert.equal(await field.inputValue(), "129");
+	await type("12");
+	await page.keyboard.press("Control+z");
+	await page.keyboard.press("Control+y");
+	assert.equal(await field.inputValue(), "12");
+	await type("sin(3");
+	await page.keyboard.press("ArrowRight");
+	await page.keyboard.type("+1");
+	assert.equal(await field.inputValue(), "sin(3)+1");
+	await type("sqrt9");
+	await page.keyboard.press("ArrowRight");
+	await page.keyboard.press("Backspace");
+	await formula.locator("msqrt .editor-caret").waitFor();
+	await type("1");
+	await field.evaluate((el) =>
+		el.dispatchEvent(
+			new KeyboardEvent("keydown", {
+				key: ".",
+				code: "NumpadDecimal",
+				bubbles: true,
+				cancelable: true,
+			}),
+		),
+	);
+	await page.keyboard.type("234+1");
+	assert.equal(await result.textContent(), "2,234");
+	for (const [keys, expected] of [
+		[["1", "+", "2", "frac", "3"], "1,6666666667"],
+		[["2", "×", "3", "÷", "4"], "1,5"],
+		[["1", "÷", "2", "+", "1"], "0,3333333333"],
+		[["2", "^", "3", "right", "4"], "32"],
+		[["2", "^", "−", "1", "+", "1"], "1,5"],
+		[["2", "^", "1", "frac", "2"], "1,4142135624"],
+		[["sqrt", "9"], "3"],
+		[["abs", "−", "3"], "3"],
+		[["2", "π", "back"], "2"],
+		[["(", "2", "+", "3", ")", "×", "2"], "10"],
+		[["1", "2", "frac", "back"], "12"],
+		[[",", "5", "+", "1"], "1,5"],
+		[["sin", "3", "right", "+", "1"], "1,0523359562"],
+	]) {
+		await field.fill("");
+		for (const key of keys) await page.locator(`[data-code="${key}"]`).tap();
+		assert.equal(await result.textContent(), expected, keys.join(" "));
+	}
+	await type("2");
+	for (const [key, expected] of [
+		["+", "4"],
+		["*", "4"],
+		["/", "1"],
+		["^", "4"],
+	]) {
+		await field.press("Enter");
+		const next = page.locator(".active input");
+		await page.keyboard.type(`${key}2`);
+		assert.equal(await result.textContent(), expected);
+		assert.match(await next.inputValue(), /ans/);
+		await page.locator(".active .remove").tap();
+		await field.focus();
+	}
+	await field.fill("");
+	await field.evaluate((el) => {
+		const data = new DataTransfer();
+		data.setData("text/plain", "3,5*2\r\n1/4");
+		el.dispatchEvent(
+			new ClipboardEvent("paste", { bubbles: true, clipboardData: data }),
+		);
+	});
+	assert.deepEqual(await page.locator(".row .value").allTextContents(), [
+		"7",
+		"0,25",
+	]);
+	await page.locator("#undo").tap();
+	assert.equal(await page.locator(".row").count(), 1);
+	await page.locator("#redo").tap();
+	assert.equal(await page.locator(".row").count(), 2);
+	await page.locator(".active .remove").tap();
+	await field.focus();
+}
+
+async function checkStoredInputs() {
+	const page = await browser.newPage({ reducedMotion: "reduce" });
+	try {
+		await page.goto(url);
+		await page.evaluate(() => {
+			localStorage.setItem(
+				"kalkuel.lines",
+				JSON.stringify(["1.234+1", "2^3", "#1+#2", ""]),
+			);
+			localStorage.removeItem("kalkuel.number-format");
+		});
+		await page.reload();
+		assert.deepEqual(await page.locator(".row .value").allTextContents(), [
+			"2,234",
+			"8",
+			"10,234",
+			"",
+		]);
+		const legacy = page.getByRole("textbox", { name: "Zeile 1" });
+		assert.equal(await legacy.inputValue(), "1,234+1");
+		await legacy.fill("1.234+1");
+		await page.reload();
+		assert.equal(
+			await page.locator(".row .value").first().textContent(),
+			"1235",
+		);
+		await page.evaluate(() => localStorage.setItem("kalkuel.linear", "true"));
+		await page.reload();
+		assert.equal(await page.locator(".formula:visible").count(), 0);
+		await legacy.fill("2*3/4");
+		assert.equal(
+			await page.locator(".row .value").first().textContent(),
+			"1,5",
+		);
+		await legacy.fill("");
+		await legacy.evaluate((el) => {
+			const data = new DataTransfer();
+			data.setData("text/plain", "1.5+1\n1.000+1");
+			el.dispatchEvent(
+				new ClipboardEvent("paste", { bubbles: true, clipboardData: data }),
+			);
+		});
+		assert.equal(await legacy.inputValue(), "1,5+1");
+		assert.deepEqual(
+			(await page.locator(".row .value").allTextContents()).slice(0, 2),
+			["2,5", "1001"],
+		);
+		assert.equal(
+			await page.getByRole("textbox", { name: "Zeile 4" }).inputValue(),
+			"#1+#3",
+		);
+	} finally {
+		await page.close();
+	}
 }
 
 async function checkExpanded(page) {
@@ -176,6 +384,7 @@ try {
 	console.log("Chromium", browser.version());
 	await checkPhone("Android Mobile", ["Für Android", "Für iOs"]);
 	await checkPhone("iPhone", ["Für iOs", "Für Android"]);
+	await checkStoredInputs();
 	const page = await browser.newPage({
 		viewport: { width: 390, height: 844 },
 		hasTouch: true,
@@ -217,7 +426,7 @@ try {
 			new ClipboardEvent("paste", { bubbles: true, clipboardData: data }),
 		);
 	});
-	assert.equal(toPlain(await first.inputValue()), "2/3*7+1/3*4.5");
+	assert.equal(toPlain(await first.inputValue()), "2/3*7+1/3*4,5");
 	assert.equal(await page.locator(".formula:visible mfrac").count(), 2);
 	assert.equal(await page.locator(".value").textContent(), "6,1666666667");
 	await first.press("Shift+F10");
@@ -232,6 +441,7 @@ try {
 	await first.fill("(-1)!");
 	assert.equal(await page.locator(".value").textContent(), "undefiniert");
 	await checkFractions(page, first);
+	await checkEditing(page, first);
 	await first.fill("123456789*987654321");
 	assert.equal(
 		await page.locator(".value").textContent(),

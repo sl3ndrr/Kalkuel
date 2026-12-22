@@ -46,6 +46,14 @@ type Token = {
 
 export const MAX_SOURCE_LENGTH = 4096;
 
+// A period between complete three-digit groups separates thousands. Other
+// periods, including a leading one, are accepted as decimal-key aliases.
+export const numberToken =
+	/(?:[1-9]\d{0,2}(?:\.\d{3})+(?![\d.])(?:,\d*)?|\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][+−–-]?\d+)?/;
+const groupedNumber = /^[1-9]\d{0,2}(?:\.\d{3})+(?:,\d*)?(?:[eE][+−–-]?\d+)?$/;
+export const isGroupedNumber = (text: string) => groupedNumber.test(text);
+const numberAtStart = new RegExp(`^${numberToken.source}`);
+
 function tokenize(source: string): Token[] {
 	if (source.length > MAX_SOURCE_LENGTH)
 		throw new CalculatorError("Der Ausdruck ist zu lang.");
@@ -60,9 +68,7 @@ function tokenize(source: string): Token[] {
 			continue;
 		}
 
-		const number = rest.match(
-			/^(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][+−–-]?\d+)?/,
-		);
+		const number = rest.match(numberAtStart);
 		const name = rest.match(/^(?:[a-zA-Z_][a-zA-Z_0-9]*'*|π)/);
 		const reference = rest.match(/^#\d+/);
 		const operator =
@@ -76,7 +82,12 @@ function tokenize(source: string): Token[] {
 		let token: Token;
 		let consumed = 1;
 		if (number) {
-			token = { kind: "number", text: number[0] };
+			token = {
+				kind: "number",
+				text: isGroupedNumber(number[0])
+					? number[0].replaceAll(".", "")
+					: number[0],
+			};
 			consumed = number[0].length;
 		} else if (name) {
 			token = { kind: "name", text: name[0] };

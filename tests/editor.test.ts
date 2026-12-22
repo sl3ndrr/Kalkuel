@@ -7,7 +7,8 @@ import {
 	expressionLayout,
 	fractions,
 	moveCaret,
-	normalizeFractions,
+	moveBlockCaret,
+	normalizeExpression,
 } from "../src/editor-model.ts";
 import { Sheet } from "../src/sheet.ts";
 
@@ -15,16 +16,16 @@ function value(text: string) {
 	return evaluate([text], "deg", false)[0].value;
 }
 
-test("slash takes the preceding expression and the caret moves into and out of its denominator", () => {
+test("slash takes the preceding term and the caret moves into and out of its denominator", () => {
 	const entered = editExpression("/", "3+4", 3);
-	assert.equal(entered.text, "((3+4)/())");
+	assert.equal(entered.text, "3+((4)/())");
 	assert.equal(entered.caret, 8);
 	const populated = editExpression("2", entered.text, entered.caret);
-	assert.equal(populated.text, "((3+4)/(2))");
-	assert.equal(value(populated.text), "3,5");
+	assert.equal(populated.text, "3+((4)/(2))");
+	assert.equal(value(populated.text), "5");
 	const edited = editExpression("+", populated.text, populated.caret);
 	const denominator = editExpression("3", edited.text, edited.caret);
-	assert.equal(value(denominator.text), "1,4");
+	assert.equal(value(denominator.text), "3,8");
 	const outside = moveCaret(
 		denominator.text,
 		denominator.caret,
@@ -33,7 +34,7 @@ test("slash takes the preceding expression and the caret moves into and out of i
 	);
 	assert.equal(outside, denominator.text.length);
 	const next = editExpression("+", denominator.text, outside);
-	assert.equal(value(editExpression("5", next.text, next.caret).text), "6,4");
+	assert.equal(value(editExpression("5", next.text, next.caret).text), "8,8");
 });
 
 test("fraction key, empty slots, selected numerator, and nested navigation share the same model", () => {
@@ -51,7 +52,7 @@ test("fraction key, empty slots, selected numerator, and nested navigation share
 });
 
 test("an existing fraction can be parenthesized from either side and then raised to a power", () => {
-	const fraction = normalizeFractions("1/2").text;
+	const fraction = normalizeExpression("1/2").text;
 	for (const [key, caret] of [
 		["(", 0],
 		["(", fraction.length],
@@ -60,7 +61,7 @@ test("an existing fraction can be parenthesized from either side and then raised
 		const wrapped = editExpression(key, fraction, caret);
 		assert.equal(wrapped.text, `(${fraction})`);
 		assert.equal(
-			value(editExpression("^2", wrapped.text, wrapped.caret).text),
+			value(editExpression("^2", wrapped.text, wrapped.text.length).text),
 			"0,25",
 		);
 	}
@@ -97,17 +98,17 @@ test("legacy and pasted divisions retain precedence and normalize only once", ()
 		"1/2(3+4)",
 		"1/2*3",
 	]) {
-		const normalized = normalizeFractions(original).text;
-		assert.equal(normalizeFractions(normalized).text, normalized, original);
+		const normalized = normalizeExpression(original).text;
+		assert.equal(normalizeExpression(normalized).text, normalized, original);
 		assert.equal(value(normalized), value(original), original);
 		assert.ok(
 			fractions(expressionLayout(normalized)).every((part) => part.canonical),
 			original,
 		);
 	}
-	assert.equal(normalizeFractions("1/2 3").text, "1/2 3");
+	assert.equal(normalizeExpression("1/2 3").text, "1/2 3");
 	const long = Array(450).fill("1/2").join("+");
-	assert.equal(normalizeFractions(long).text, long);
+	assert.equal(normalizeExpression(long).text, long);
 });
 
 test("backspace unwraps an empty denominator and selection cannot delete half a fraction wrapper", () => {
@@ -125,8 +126,166 @@ test("backspace unwraps an empty denominator and selection cannot delete half a 
 			part.numerator.to,
 			part.denominator.from,
 		),
-		{ text: "", caret: 0 },
+		{ text: "12+", caret: 3 },
 	);
+});
+
+function type(keys: Iterable<string>, state = { text: "", caret: 0 }) {
+	for (const key of keys) state = editExpression(key, state.text, state.caret);
+	return state;
+}
+
+test("fraction keys collect the last signed term including implicit products", () => {
+	for (const key of ["/", "÷", "frac"]) {
+		for (const [prefix, expected] of [
+			["1+2", "1+((2)/())"],
+			["2*3", "2*((3)/())"],
+			["2×3", "2×((3)/())"],
+			["2·3", "2·((3)/())"],
+			["2−3", "2−((3)/())"],
+			["2*-3", "2*((-3)/())"],
+			["-2π", "((-2π)/())"],
+			["sin(3)", "((sin(3))/())"],
+			["x=2^3", "x=((2^(3))/())"],
+			["root(2;3)", "((root(2;3))/())"],
+			["2e-3", "((2e-3)/())"],
+		]) {
+			assert.equal(
+				editExpression(key, prefix, prefix.length).text,
+				expected,
+				prefix,
+			);
+		}
+	}
+	assert.equal(value(type("1+2/3").text), "1,6666666667");
+	assert.equal(value(type("2*3/4").text), "1,5");
+	assert.equal(value(type("1/2+1").text), "0,3333333333");
+});
+
+test("power blocks distinguish the end of the exponent from the outside", () => {
+	const power = type("2^3");
+	assert.deepEqual(power, { text: "2^(3)", caret: 4 });
+	assert.deepEqual(caretPositions(power.text), [0, 1, 3, 4, 5]);
+	const right = moveCaret(power.text, power.caret, power.caret, "right");
+	assert.equal(right, power.text.length);
+	assert.equal(value(type("4", { ...power, caret: right ?? 0 }).text), "32");
+	assert.equal(value(type("2^3+1").text), "9");
+	assert.equal(value(type("2^-1+1").text), "1,5");
+	assert.equal(value(type("2^1/2").text), "1,4142135624");
+	assert.deepEqual(type("2^3x"), { text: "2^(3x)", caret: 5 });
+	assert.equal(type("2^3=").text, "2^(3)=");
+	assert.equal(type(["2", "^", "3", "−", "1"]).text, "2^(3)−1");
+	assert.equal(type(["2", "^2"]).text, "2^(2)");
+	const outside = { ...power, caret: power.text.length };
+	assert.equal(value(type(["^2"], outside).text), "64");
+	assert.equal(value(type("!", outside).text), "40320");
+});
+
+test("legacy powers preserve parsing, including postfix operators and associativity", () => {
+	for (const original of [
+		"2^3^2",
+		"2^-3",
+		"2^3!",
+		"2**3",
+		"2^(3)^2",
+		"2^3x",
+		"2^(1/2)",
+		"(2^3)!",
+		"2^3%",
+		"2^3/4",
+	]) {
+		const normalized = normalizeExpression(original).text;
+		assert.equal(normalizeExpression(normalized).text, normalized, original);
+		assert.equal(value(normalized), value(original), original);
+		assert.match(normalized, /\^\(/, original);
+	}
+});
+
+test("autocommands expand complete typed names, with pi as a single character", () => {
+	assert.deepEqual(type("sqrt9"), { text: "sqrt(9)", caret: 6 });
+	assert.equal(value(type("sqrt9").text), "3");
+	assert.deepEqual(type("pi"), { text: "π", caret: 1 });
+	assert.deepEqual(type(["back"], type("2pi")), { text: "2", caret: 1 });
+	assert.equal(type("2pi/4").text, "((2π)/(4))");
+	assert.deepEqual(type("|-3"), { text: "abs(-3)", caret: 6 });
+	assert.equal(value(type("|-3").text), "3");
+	assert.deepEqual(type("|-3|"), { text: "abs(-3)", caret: 7 });
+	assert.equal(type("rapid+asqrt").text, "rapid+asqrt");
+});
+
+test("sin followed by a number opens its argument and radical backspace enters the body", () => {
+	assert.deepEqual(type("sin30"), { text: "sin(30)", caret: 6 });
+	assert.equal(value(type("sin30").text), "0,5");
+	for (const source of ["sqrt(9)", "root(2;9)"]) {
+		assert.deepEqual(editExpression("back", source, source.length), {
+			text: source,
+			caret: source.length - 1,
+		});
+	}
+	assert.deepEqual(editExpression("back", "(2+3)", 5), {
+		text: "(2+3",
+		caret: 4,
+	});
+});
+
+test("typed periods distinguish grouped thousands from decimal fractions", () => {
+	for (const [source, expected] of [
+		["1.000+1", "1001"],
+		["1.000.000+1", "1000001"],
+		["1.5+1", "2,5"],
+		[".5+1", "1,5"],
+		[",5+1", "1,5"],
+		["1.234,56+1", "1235,56"],
+	]) {
+		assert.equal(value(type(source).text), expected, source);
+	}
+});
+
+test("opening parenthesis wraps the remainder of the current block or selection", () => {
+	assert.deepEqual(editExpression("(", "2+3", 0), { text: "(2+3)", caret: 1 });
+	assert.deepEqual(editExpression("(", "2+3", 0, 3), {
+		text: "(2+3)",
+		caret: 5,
+	});
+	assert.deepEqual(editExpression("(", "sqrt(2+3)", 5), {
+		text: "sqrt((2+3))",
+		caret: 6,
+	});
+	assert.equal(value(type("(2+3)*2").text), "10");
+});
+
+test("Tab, Shift+Tab, Home and End navigate the innermost block", () => {
+	const fraction = type("1/2");
+	assert.equal(
+		moveBlockCaret(fraction.text, fraction.caret, "next"),
+		fraction.text.length,
+	);
+	assert.equal(moveBlockCaret(fraction.text, fraction.caret, "previous"), 0);
+	assert.equal(
+		moveBlockCaret(fraction.text, fraction.caret, "home"),
+		fraction.caret - 1,
+	);
+	assert.equal(
+		moveBlockCaret(fraction.text, fraction.caret - 1, "end"),
+		fraction.caret,
+	);
+	assert.equal(
+		moveBlockCaret(fraction.text, fraction.text.length, "next"),
+		undefined,
+	);
+	assert.equal(moveBlockCaret(fraction.text, fraction.text.length, "home"), 0);
+	const power = type("2^1/2");
+	const exponentEnd = moveBlockCaret(power.text, power.caret, "next");
+	assert.equal(exponentEnd, power.text.length - 1);
+	assert.equal(
+		moveBlockCaret(power.text, exponentEnd ?? 0, "next"),
+		power.text.length,
+	);
+	assert.equal(moveBlockCaret("sin(3)", 5, "previous"), 0);
+	assert.equal(moveBlockCaret("sin(3)", 5, "next"), 6);
+	assert.equal(moveBlockCaret("root(2;9)", 7, "home"), 7);
+	assert.equal(moveBlockCaret("root(2;9)", 5, "end"), 6);
+	assert.equal(moveCaret("sqrt(9)", 5, 5, "left"), 0);
 });
 
 test("undo and redo recover the cursor inside a fraction", () => {
