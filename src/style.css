@@ -147,7 +147,6 @@ footer,
 .switch,
 .tools,
 .answer,
-#saved,
 .actions {
 	display: flex;
 	align-items: center;
@@ -470,12 +469,10 @@ footer {
 footer button[data-open] {
 	padding: 5px 7px;
 }
-#saved {
-	gap: 7px;
+#storage-error {
 	margin-right: 6px;
 }
-footer [data-icon] svg,
-#saved svg {
+footer [data-icon] svg {
 	width: 17px;
 	height: 17px;
 }
@@ -536,7 +533,7 @@ label {
 	font-weight: 640;
 	margin: 16px 0 10px;
 }
-.switch :where([data-theme-choice]) {
+.switch :where([data-theme-choice], [data-copy-format]) {
 	flex: 1;
 	padding: 0;
 }
@@ -599,7 +596,7 @@ button:active:not(:disabled) {
 }
 #keys > div {
 	display: grid;
-	gap: var(--gap);
+	gap: inherit;
 	grid-template-columns: repeat(9, minmax(0, 1fr));
 }
 #keys.functions > div {
@@ -1033,6 +1030,21 @@ button:active:not(:disabled) {
 	outline-offset: -3px;
 	z-index: 1;
 }
+@property --key-h {
+	syntax: "<length>";
+	inherits: true;
+	initial-value: 54px;
+}
+@property --key-font {
+	syntax: "<length>";
+	inherits: true;
+	initial-value: 16px;
+}
+@property --key-icon {
+	syntax: "<length>";
+	inherits: true;
+	initial-value: 21px;
+}
 .expanded #keys {
 	--key-h: var(--resized-key-height, var(--key-height));
 	--key-font: clamp(
@@ -1083,6 +1095,130 @@ button:active:not(:disabled) {
 #expand[aria-pressed="true"] {
 	background: var(--op);
 	color: var(--accent-ink);
+}
+#keypad-layout {
+	display: none;
+}
+@media (min-width: 1024px) {
+	.expanded .deck {
+		position: relative;
+		justify-self: end;
+		width: 100%;
+		container-type: inline-size;
+		padding-left: 52px;
+	}
+	.expanded #keypad-layout {
+		display: inline-flex;
+		position: absolute;
+		left: 8px;
+		top: 50%;
+		translate: 0 -50%;
+		width: 36px;
+		height: 72px;
+		background: var(--paper);
+		color: var(--accent-ink);
+		box-shadow: 0 1px 4px #1c246014;
+	}
+	.expanded #keypad-layout:is(:hover, :focus-visible) {
+		background: var(--accent);
+		color: var(--on);
+	}
+	.expanded :where(#keypad-layout) svg {
+		width: 24px;
+		height: 24px;
+		stroke-width: 2.4;
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.expanded #keypad-resizer {
+			transition: opacity 160ms ease;
+		}
+		#keypad-layout svg {
+			transition: translate 180ms ease-out;
+		}
+		#keypad-layout:hover svg {
+			translate: 2px;
+		}
+		.side-keypad #keypad-layout:hover svg {
+			translate: -2px;
+		}
+	}
+	.expanded:is(.side-keypad, .keypad-shifting) .calculator {
+		position: relative;
+		container-type: inline-size;
+		--side-width: max(390px, 33.333cqw);
+	}
+	.expanded.side-keypad .calculator {
+		grid-template-rows: minmax(0, 1fr);
+	}
+	.expanded.side-keypad #rows {
+		grid-area: 1 / 1;
+		border-radius: var(--r);
+	}
+	.expanded:is(.side-keypad, .keypad-shifting)
+		:is(.beside-keypad, .beside-keypad ~ .row) {
+		margin-right: calc(var(--moving-width, var(--side-width)) + 8px);
+	}
+	.keypad-shifting #keypad-resizer {
+		opacity: 0;
+	}
+	.expanded.side-keypad #keypad-resizer {
+		display: none;
+	}
+	.expanded.side-keypad .deck {
+		grid-area: 1 / 1;
+		place-self: end;
+		width: var(--side-width);
+		margin: 0 12px 12px 0;
+		max-height: calc(100% - 12px);
+		min-height: 0;
+		overflow: auto;
+		padding: 12px 12px 12px 52px;
+		border-radius: 24px;
+	}
+	@container (max-width: 760px) {
+		.expanded .toolbar {
+			flex-wrap: wrap;
+			gap: 7px;
+			margin-bottom: 12px;
+		}
+		.expanded .layers .long {
+			display: none;
+		}
+		.expanded .toolbar :where(.switch) button {
+			height: 34px;
+			padding-inline: 8px;
+		}
+		@container (max-width: 350px) {
+			.expanded .toolbar :where(.switch) button {
+				padding-inline: 5px;
+			}
+		}
+		.expanded .tools {
+			margin-left: auto;
+			padding-left: 0;
+			gap: 2px;
+		}
+		.expanded .tools::before {
+			display: none;
+		}
+		.expanded .tools button {
+			width: 32px;
+			height: 32px;
+		}
+		.expanded .tools svg {
+			width: 18px;
+			height: 18px;
+		}
+	}
+	.expanded.side-keypad #keys {
+		--gap: clamp(4px, 1.3cqw, 9px);
+		--key-h: clamp(34px, min(12cqw, 12dvh), 84px);
+		--key-font: clamp(12px, 4cqw, 25px);
+		--key-icon: clamp(14px, 4.5cqw, 30px);
+	}
+	.expanded.side-keypad.large #keys {
+		--key-font: clamp(14px, 4.4cqw, 29px);
+	}
 }
 @media (max-height: 500px) and (orientation: landscape) {
 	.expanded main:not([hidden]):has(.calculator) {

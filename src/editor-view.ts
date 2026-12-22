@@ -163,6 +163,10 @@ export class EditorView {
 		this.field = field;
 		this.formula = formula;
 		this.select = select;
+		// A row can move beside the keypad without changing the selection.
+		const resize = new ResizeObserver(() => this.revealCaret());
+		field.addEventListener("focus", () => resize.observe(formula));
+		field.addEventListener("blur", () => resize.disconnect());
 		formula.onpointerdown = (event) => {
 			if (event.button !== 0) return;
 			event.preventDefault();
@@ -209,6 +213,11 @@ export class EditorView {
 		formula.innerHTML = field.value
 			? `<math display="block">${mathMarkup(field.value, start, end, focused, caret)}</math>`
 			: `<math display="block">${mathMarkup("", 0, 0, focused, 0)}</math><span class="editor-placeholder">${escapeMath(field.placeholder)}</span>`;
+		this.revealCaret();
+	}
+
+	private revealCaret() {
+		const { formula } = this;
 		const active = formula.querySelector(".editor-caret");
 		if (active) {
 			const scroller = formula.getBoundingClientRect();

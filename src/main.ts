@@ -1,10 +1,11 @@
 import {
 	Maximize2,
 	Minimize2,
+	ChevronsLeft,
+	ChevronsRight,
 	Settings,
 	Moon,
 	Keyboard,
-	CircleCheck,
 	Undo2,
 	Redo2,
 	Trash2,
@@ -63,7 +64,6 @@ const icons: Record<string, IconNode> = {
 	moon: Moon,
 	settings: Settings,
 	keyboard: Keyboard,
-	check: CircleCheck,
 	undo: Undo2,
 	redo: Redo2,
 	trash: Trash2,
@@ -84,7 +84,7 @@ function save(key: string, value: string) {
 	try {
 		localStorage.setItem(`kalkuel.${key}`, value);
 	} catch {
-		get("#saved").textContent = "Speichern nicht verfügbar";
+		get("#storage-error").hidden = false;
 	}
 }
 function initial() {
@@ -626,7 +626,11 @@ document.addEventListener("pointerup", (e) => {
 	if (button && !button.disabled) move(button, "scale(.94)", 335, 0, false);
 });
 const expand = get<HTMLButtonElement>("#expand");
-const syncKeypadSize = setupKeypadResize(load, save);
+const keypadLayout = get<HTMLButtonElement>("#keypad-layout");
+const { sync: syncKeypadSize, motion: keypadMotion } = setupKeypadResize(
+	load,
+	save,
+);
 function syncSize() {
 	const expanded = root.classList.contains("expanded");
 	expand.replaceChildren(icon(expanded ? Minimize2 : Maximize2));
@@ -634,19 +638,55 @@ function syncSize() {
 	expand.title = expand.ariaLabel = expanded
 		? "Kompakte Ansicht"
 		: "Fenster ausfüllen";
+	const sideKeypad = root.classList.contains("side-keypad");
+	keypadLayout.replaceChildren(icon(sideKeypad ? ChevronsLeft : ChevronsRight));
+	keypadLayout.ariaPressed = String(sideKeypad);
+	keypadLayout.title = sideKeypad
+		? "Tastatur auf volle Breite erweitern"
+		: "Tastatur nach rechts schieben";
 }
 expand.onclick = () => {
+	keypadMotion.cancel();
 	resizeLayout(get("main"), () => {
 		save("expanded", String(root.classList.toggle("expanded")));
 		syncSize();
 		syncKeypadSize();
 	});
 };
+keypadLayout.onclick = () => {
+	keypadMotion.toggle(() => {
+		save("side-keypad", String(root.classList.toggle("side-keypad")));
+		syncSize();
+		syncKeypadSize();
+	});
+	move(get("svg", keypadLayout), "rotate(180deg)", 360, 0, false);
+};
 syncSize();
 const customMenu = get<HTMLInputElement>("#context-menu");
 customMenu.checked = load("context-menu") !== "false";
 customMenu.onchange = () => save("context-menu", String(customMenu.checked));
-setupRowMenu(rows, sheet, (index) => results[index], refresh);
+let copyFormat: "latex" | "text" =
+	load("copy-format") === "text" ? "text" : "latex";
+const copyChoices = all("[data-copy-format]");
+function showCopyFormat() {
+	for (const button of copyChoices)
+		selectButton(button, button.dataset.copyFormat === copyFormat);
+}
+for (const button of copyChoices) {
+	button.onclick = () => {
+		copyFormat = button.dataset.copyFormat === "text" ? "text" : "latex";
+		save("copy-format", copyFormat);
+		showCopyFormat();
+	};
+}
+showCopyFormat();
+setupRowMenu(
+	rows,
+	sheet,
+	(index) => results[index],
+	refresh,
+	() => copyFormat,
+);
 for (const key of ["complex", "large", "linear", "contrast"]) {
 	const cb = get<HTMLInputElement>(`#${key}`);
 	cb.checked = load(key) === "true";

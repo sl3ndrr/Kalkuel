@@ -115,6 +115,143 @@ async function checkFractions(page, field) {
 	await page.keyboard.press(")");
 	assert.equal(await result.textContent(), "undefiniert");
 	await formula.locator("msup mfrac").waitFor();
+	// An existing fraction and multiplication must stay outside the new numerator.
+	for (const key of ["/", "÷", "frac"]) {
+		await field.fill("");
+		await field.evaluate((el) => {
+			const data = new DataTransfer();
+			data.setData("text/plain", "\\frac{2}{3}\\cdot7+1");
+			el.dispatchEvent(
+				new ClipboardEvent("paste", { bubbles: true, clipboardData: data }),
+			);
+		});
+		assert.equal(toPlain(await field.inputValue()), "2/3*7+1");
+		if (key === "/") await page.keyboard.press(key);
+		else await page.locator(`[data-code="${key}"]`).tap();
+		assert.equal(await fraction.count(), 2);
+		assert.deepEqual(
+			await fraction.locator(":scope > :first-child").allTextContents(),
+			["2", "1"],
+		);
+		await fraction
+			.nth(1)
+			.locator(":scope > :last-child .editor-caret")
+			.waitFor();
+		await page.keyboard.type("2");
+		assert.equal(toPlain(await field.inputValue()), "2/3*7+1/2");
+		assert.equal(await result.textContent(), "5,1666666667");
+	}
+	await field.fill("");
+	await page.keyboard.type("2/3");
+	await page.keyboard.press("ArrowRight");
+	await page.keyboard.type("*7+1");
+	const lastDigit = await formula.locator("mn").last().boundingBox();
+	await page.mouse.click(
+		lastDigit.x + lastDigit.width,
+		lastDigit.y + lastDigit.height / 2,
+	);
+	assert.equal(
+		await field.evaluate((el) => el.selectionStart),
+		(await field.inputValue()).length,
+	);
+	await page.keyboard.type("/2");
+	assert.equal(toPlain(await field.inputValue()), "2/3*7+1/2");
+}
+
+async function checkNoticeLayout(page) {
+	const notice = page.locator("#notice");
+	const main = page.locator("main");
+	const before = await main.boundingBox();
+	await notice.evaluate((el) => {
+		el.textContent = "Kopiert";
+	});
+	assert.deepEqual(
+		await main.boundingBox(),
+		before,
+		"Notice must not move the calculator",
+	);
+	await notice.evaluate((el) => {
+		el.textContent = "";
+	});
+	assert.deepEqual(await main.boundingBox(), before);
+}
+
+async function checkClipboard(page, field) {
+	// Exercise the copy event without overwriting the machine's clipboard.
+	const copy = (selection) =>
+		field.evaluate((el, selection) => {
+			el.focus();
+			el.setSelectionRange(
+				...(selection ?? [el.value.length, el.value.length]),
+			);
+			const data = new DataTransfer();
+			const event = new ClipboardEvent("copy", {
+				bubbles: true,
+				cancelable: true,
+				clipboardData: data,
+			});
+			el.dispatchEvent(event);
+			return {
+				text: data.getData("text/plain"),
+				handled: event.defaultPrevented,
+			};
+		}, selection);
+	await field.fill("2/3*7+1");
+	// Verify the real keyboard shortcut generates the copy event, without
+	// letting the test modify the system clipboard.
+	await field.evaluate((el) => {
+		el.focus();
+		el.setSelectionRange(el.value.length, el.value.length);
+		document.addEventListener(
+			"copy",
+			(event) => {
+				event.preventDefault();
+				event.stopImmediatePropagation();
+				el.dataset.copyShortcut = "true";
+			},
+			{ capture: true, once: true },
+		);
+	});
+	await page.keyboard.press("Control+c");
+	assert.equal(await field.getAttribute("data-copy-shortcut"), "true");
+	const before = await page.locator("main").boundingBox();
+	assert.deepEqual(await copy(), {
+		text: "\\frac{2}{3}\\cdot7+1",
+		handled: true,
+	});
+	assert.equal(await page.locator("#notice").textContent(), "Kopiert");
+	assert.deepEqual(await page.locator("main").boundingBox(), before);
+	await page.waitForFunction(
+		() => document.getElementById("notice")?.textContent === "",
+	);
+	assert.deepEqual(await page.locator("main").boundingBox(), before);
+	const endOfFraction = (await field.inputValue()).indexOf("*");
+	assert.deepEqual(await copy([0, endOfFraction]), {
+		text: "\\frac{2}{3}",
+		handled: true,
+	});
+	await page.locator('[data-open="settings"]').tap();
+	const latex = page.locator('[data-copy-format="latex"]');
+	const plain = page.locator('[data-copy-format="text"]');
+	assert.equal(await latex.getAttribute("aria-pressed"), "true");
+	await plain.tap();
+	assert.equal(await plain.getAttribute("aria-pressed"), "true");
+	await page.keyboard.press("Escape");
+	assert.deepEqual(await copy(), { text: "2/3*7+1", handled: true });
+	assert.deepEqual(await copy([0, endOfFraction]), {
+		text: "2/3",
+		handled: true,
+	});
+	await page.reload();
+	assert.deepEqual(await copy(), { text: "2/3*7+1", handled: true });
+	await page.locator('[data-open="settings"]').tap();
+	assert.equal(await plain.getAttribute("aria-pressed"), "true");
+	await latex.tap();
+	await page.keyboard.press("Escape");
+	assert.deepEqual(await copy(), {
+		text: "\\frac{2}{3}\\cdot7+1",
+		handled: true,
+	});
 }
 
 async function checkEditing(page, field) {
@@ -319,9 +456,61 @@ async function checkStoredInputs() {
 			await page.getByRole("textbox", { name: "Zeile 4" }).inputValue(),
 			"#1+#3",
 		);
+		assert.equal(
+			await page.getByText("Lokal gespeichert", { exact: true }).count(),
+			0,
+		);
+		await page.evaluate(() => {
+			Storage.prototype.setItem = () => {
+				throw new Error("Storage unavailable");
+			};
+		});
+		await legacy.fill("2+2");
+		await page
+			.getByText("Speichern nicht verfügbar", { exact: true })
+			.waitFor();
+		assert.equal(await page.locator(".row .value").first().textContent(), "4");
 	} finally {
 		await page.close();
 	}
+}
+
+async function checkRowWidths(page) {
+	const rows = page.locator("#rows");
+	const input = rows.locator(".active input");
+	await input.evaluate((field) => {
+		const data = new DataTransfer();
+		data.setData("text/plain", Array(16).fill("2/3+1").join("\n"));
+		field.dispatchEvent(
+			new ClipboardEvent("paste", { bubbles: true, clipboardData: data }),
+		);
+	});
+	for (const scrollToEnd of [false, true]) {
+		const widths = await rows.evaluate(async (sheet, end) => {
+			sheet.scrollTop = end ? sheet.scrollHeight : 0;
+			await new Promise((resolve) =>
+				requestAnimationFrame(() => requestAnimationFrame(resolve)),
+			);
+			const bounds = sheet.getBoundingClientRect();
+			const keypad = document.querySelector(".deck").getBoundingClientRect();
+			const visible = Array.from(sheet.children, (row) =>
+				row.getBoundingClientRect(),
+			).filter((row) => row.bottom > bounds.top && row.top < bounds.bottom);
+			return {
+				above: visible
+					.filter((row) => row.bottom <= keypad.top - 1)
+					.map((row) => bounds.right - row.right),
+				beside: visible
+					.filter((row) => row.bottom > keypad.top + 1)
+					.map((row) => keypad.left - row.right),
+			};
+		}, scrollToEnd);
+		for (const gaps of [widths.above, widths.beside]) {
+			assert.ok(gaps.length > 0);
+			assert.ok(gaps.every((gap) => gap >= 0 && gap < 40));
+		}
+	}
+	await page.locator("#undo").tap();
 }
 
 async function checkExpanded(page) {
@@ -369,7 +558,131 @@ async function checkExpanded(page) {
 	assert.ok(
 		await page.locator("#rows").evaluate((el) => el.clientHeight >= 94),
 	);
+	const side = page.getByRole("button", { name: "Kompakte Tastatur rechts" });
+	const rows = page.locator("#rows");
+	const deck = page.locator(".deck");
+	const previousHeight = await height();
+	const stacked = await rows.boundingBox();
+	const input = page.locator(".active input");
+	const expression = await input.inputValue();
+	const checkLeftEdge = async () => {
+		const button = await side.boundingBox();
+		const keyboard = await deck.boundingBox();
+		assert.ok(button.x >= keyboard.x && button.x < keyboard.x + 16);
+		assert.ok(
+			Math.abs(
+				button.y + button.height / 2 - keyboard.y - keyboard.height / 2,
+			) < 2,
+		);
+	};
+	await checkLeftEdge();
+	assert.equal(await side.getAttribute("aria-pressed"), "false");
+	await input.fill(Array(30).fill("12").join("+"));
+	await input.press("End");
+	await side.click();
+	assert.equal(
+		await deck.evaluate((el) =>
+			el.getAnimations().some((a) => a.id === "keypad-resize"),
+		),
+		false,
+		"Reduzierte Bewegung deaktiviert die Tastaturanimation",
+	);
+	await page.waitForFunction(() => {
+		const formula = document.querySelector(".active .formula");
+		const caret = formula.querySelector(".editor-caret");
+		return (
+			caret &&
+			formula.scrollLeft > 0 &&
+			caret.getBoundingClientRect().right <=
+				formula.getBoundingClientRect().right
+		);
+	});
+	await page.locator("#undo").tap();
+	assert.equal(await input.inputValue(), expression);
+	assert.equal(await side.getAttribute("aria-pressed"), "true");
+	assert.equal(await handle.isVisible(), false);
+	const worksheet = await rows.boundingBox();
+	const keyboard = await deck.boundingBox();
+	await checkLeftEdge();
+	assert.ok(Math.abs(keyboard.width / worksheet.width - 1 / 3) < 0.02);
+	assert.ok(keyboard.y > worksheet.y + 100);
+	assert.ok(worksheet.x + worksheet.width - keyboard.x - keyboard.width < 20);
+	assert.ok(worksheet.y + worksheet.height - keyboard.y - keyboard.height < 20);
+	assert.ok(worksheet.height > stacked.height + 100);
+	assert.equal(worksheet.width, stacked.width);
+	await checkRowWidths(page);
+	for (const layer of ["functions", "letters", "basic"]) {
+		await page.locator(`[data-layer="${layer}"]`).tap();
+		assert.equal(
+			await deck.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+			true,
+		);
+		assert.ok(await page.locator("#keys button").first().isVisible());
+	}
+	await page.locator('[data-code="7"]').tap();
+	assert.equal(await input.inputValue(), `${expression}7`);
+	await page.locator("#undo").tap();
+	assert.equal(await input.inputValue(), expression);
+	await page.reload();
+	assert.equal(await side.getAttribute("aria-pressed"), "true");
+	assert.equal(await handle.isVisible(), false);
+	assert.equal(await input.inputValue(), expression);
+	await page.setViewportSize({ width: 900, height: 900 });
+	assert.equal(await side.isVisible(), false);
+	await handle.waitFor();
+	assert.ok((await deck.boundingBox()).y > (await rows.boundingBox()).y);
+	await page.setViewportSize({ width: 1280, height: 900 });
+	await side.waitFor();
+	assert.equal(await side.getAttribute("aria-pressed"), "true");
+	assert.equal(await handle.isVisible(), false);
+	await toggle();
+	assert.equal(await side.isVisible(), false);
+	assert.ok((await deck.boundingBox()).y > (await rows.boundingBox()).y);
+	await toggle();
+	assert.equal(await side.getAttribute("aria-pressed"), "true");
+	await side.tap();
+	assert.equal(await handle.isVisible(), true);
+	assert.equal(await height(), previousHeight);
+	assert.equal(await side.getAttribute("aria-pressed"), "false");
 	await page.emulateMedia({ reducedMotion: "no-preference" });
+	// Sample both directions deterministically, including the saved height.
+	for (const compact of [true, false]) {
+		const middle = await side.evaluate(async (button) => {
+			button.click();
+			const animations = document
+				.getAnimations()
+				.filter((a) => a.id === "keypad-resize");
+			for (const animation of animations) {
+				animation.pause();
+				animation.currentTime = 200;
+			}
+			await new Promise((resolve) =>
+				requestAnimationFrame(() => requestAnimationFrame(resolve)),
+			);
+			const deck = document.querySelector(".deck").getBoundingClientRect();
+			const row = document.querySelector(".row.active").getBoundingClientRect();
+			for (const animation of animations) animation.finish();
+			return {
+				width: deck.width,
+				clear: row.bottom <= deck.top || row.right <= deck.left,
+			};
+		});
+		assert.ok(middle.width > keyboard.width && middle.width < stacked.width);
+		assert.ok(middle.clear);
+		await page.locator("html:not(.keypad-shifting)").waitFor();
+		assert.equal(
+			(await deck.boundingBox()).width,
+			compact ? keyboard.width : stacked.width,
+		);
+	}
+	assert.equal(await height(), previousHeight);
+	await side.evaluate((button) => {
+		button.click();
+		button.click();
+	});
+	await page.locator("html:not(.keypad-shifting)").waitFor();
+	assert.equal(await side.getAttribute("aria-pressed"), "false");
+	assert.equal(await height(), previousHeight);
 	assert.equal(await toggle(), true);
 	assert.equal(await handle.isVisible(), false);
 	assert.equal(await toggle(), true);
@@ -431,6 +744,7 @@ try {
 	assert.equal(await page.locator(".value").textContent(), "6,1666666667");
 	await first.press("Shift+F10");
 	await page.getByRole("menuitem", { name: "Als LaTeX kopieren" }).waitFor();
+	await page.getByRole("menuitem", { name: "Als Text kopieren" }).waitFor();
 	await page.keyboard.press("Escape");
 	for (const n of [170, 171, 172]) {
 		await first.fill(`${n}!`);
@@ -441,6 +755,8 @@ try {
 	await first.fill("(-1)!");
 	assert.equal(await page.locator(".value").textContent(), "undefiniert");
 	await checkFractions(page, first);
+	await checkNoticeLayout(page);
+	await checkClipboard(page, first);
 	await checkEditing(page, first);
 	await first.fill("123456789*987654321");
 	assert.equal(
@@ -475,6 +791,10 @@ try {
 	await page.locator('html[data-theme="light"]').waitFor();
 	await page.keyboard.press("Escape");
 	await checkExpanded(page);
+	assert.equal(
+		await page.getByText("Lokal gespeichert", { exact: true }).count(),
+		0,
+	);
 	assert.deepEqual(errors, []);
 	console.log("Smoke-Test bestanden.");
 } finally {

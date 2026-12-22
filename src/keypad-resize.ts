@@ -1,4 +1,5 @@
 import { get } from "./dom.ts";
+import { setupKeypadMotion } from "./motion.ts";
 
 const keyRows = 4;
 type Bounds = { min: number; max: number; gaps: number };
@@ -21,6 +22,38 @@ export function setupKeypadResize(
 	handle.setAttribute("aria-controls", keys.id);
 	handle.title = "Tastaturhöhe ändern (↑ / ↓)";
 	deck.before(handle);
+
+	// Only the first row touching the dock needs a marker. Its siblings follow
+	// in CSS, so scrolling a long worksheet only takes a few layout reads.
+	let firstBeside: HTMLElement | null = null;
+	function fitRows() {
+		if (root.classList.contains("keypad-shifting")) {
+			rows.style.setProperty("--moving-width", `${deck.offsetWidth}px`);
+		} else if (
+			!root.classList.contains("side-keypad") ||
+			!root.classList.contains("expanded") ||
+			handle.offsetHeight
+		)
+			return;
+		const top = rows.scrollTop + deck.offsetTop - rows.offsetTop;
+		let low = 0;
+		let high = rows.children.length;
+		while (low < high) {
+			const mid = Math.floor((low + high) / 2);
+			const row = rows.children[mid] as HTMLElement;
+			if (row.offsetTop + row.offsetHeight <= top) low = mid + 1;
+			else high = mid;
+		}
+		const next = rows.children.item(low) as HTMLElement | null;
+		if (firstBeside === next) return;
+		firstBeside?.classList.remove("beside-keypad");
+		firstBeside = next;
+		firstBeside?.classList.add("beside-keypad");
+	}
+	rows.addEventListener("scroll", fitRows);
+	const layoutObserver = new ResizeObserver(fitRows);
+	layoutObserver.observe(rows);
+	layoutObserver.observe(deck);
 
 	const stored = load("keypad-size");
 	const value = stored === null ? NaN : Number(stored);
@@ -63,7 +96,8 @@ export function setupKeypadResize(
 	}
 
 	function sync() {
-		if (!root.classList.contains("expanded")) {
+		if (root.classList.contains("keypad-shifting")) return;
+		if (!root.classList.contains("expanded") || handle.offsetHeight === 0) {
 			deck.style.removeProperty("--resized-key-height");
 			return;
 		}
@@ -92,8 +126,10 @@ export function setupKeypadResize(
 		if (preferred !== null) save("keypad-size", String(preferred));
 	}
 
+	const motion = setupKeypadMotion(deck, keys, rows, sync);
 	handle.addEventListener("pointerdown", (event) => {
 		if (drag || event.button !== 0 || !event.isPrimary) return;
+		motion.cancel();
 		event.preventDefault();
 		handle.focus({ preventScroll: true });
 		drag = {
@@ -118,6 +154,7 @@ export function setupKeypadResize(
 	handle.addEventListener("pointercancel", finish);
 	handle.addEventListener("lostpointercapture", finish);
 	handle.addEventListener("keydown", (event) => {
+		motion.cancel();
 		const step = event.shiftKey ? 40 : 16;
 		const range = bounds();
 		const height = keys.offsetHeight;
@@ -145,6 +182,7 @@ export function setupKeypadResize(
 	observer.observe(calculator);
 	let activeRow: HTMLElement | null = null;
 	function observeActiveRow() {
+		fitRows();
 		const row = rows.querySelector<HTMLElement>(".row.active");
 		if (row === activeRow) return;
 		if (activeRow) observer.unobserve(activeRow);
@@ -161,5 +199,5 @@ export function setupKeypadResize(
 	observeActiveRow();
 	window.addEventListener("resize", sync);
 	sync();
-	return sync;
+	return { sync, motion };
 }

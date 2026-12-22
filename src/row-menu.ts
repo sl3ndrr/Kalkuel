@@ -20,6 +20,7 @@ export function setupRowMenu(
 	sheet: Sheet,
 	resultAt: (index: number) => Result,
 	refresh: () => void,
+	copyFormat: () => "latex" | "text",
 ) {
 	const menu = get("#row-menu");
 	const notice = get("#notice");
@@ -66,6 +67,21 @@ export function setupRowMenu(
 		if (!(event.target instanceof HTMLInputElement) || !text) return;
 		event.preventDefault();
 		paste(event.target, text);
+	});
+	rows.addEventListener("copy", (event) => {
+		const field = event.target;
+		if (!(field instanceof HTMLInputElement) || !event.clipboardData) return;
+		const start = field.selectionStart ?? 0;
+		const end = field.selectionEnd ?? start;
+		const source = start === end ? field.value : field.value.slice(start, end);
+		if (!source) return;
+		const text =
+			copyFormat() === "latex"
+				? (toLatex(source) ?? toPlain(source))
+				: toPlain(source);
+		event.clipboardData.setData("text/plain", text);
+		event.preventDefault();
+		notify("Kopiert");
 	});
 
 	function item(

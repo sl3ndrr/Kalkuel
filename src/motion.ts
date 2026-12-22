@@ -2,7 +2,8 @@ const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 reduced.addEventListener("change", () => {
 	if (reduced.matches)
 		for (const animation of document.getAnimations())
-			if (animation.id === "layout-resize") animation.cancel();
+			if (animation.id === "layout-resize" || animation.id === "motion")
+				animation.cancel();
 });
 // Sample the response of an underdamped spring, settling at displacement 1.
 function spring(damping: number, frequency: number) {
@@ -19,6 +20,7 @@ function spring(damping: number, frequency: number) {
 		: "cubic-bezier(.15,.86,.25,1.15)";
 }
 const settle = spring(6.7, 9);
+const resizeTiming = { duration: 420, easing: "cubic-bezier(.2,0,0,1)" };
 export function resizeLayout(element: HTMLElement, update: () => void) {
 	const before = element.getBoundingClientRect();
 	element
@@ -37,8 +39,74 @@ export function resizeLayout(element: HTMLElement, update: () => void) {
 			},
 			{ transformOrigin: "top left", transform: "none" },
 		],
-		{ id: "layout-resize", duration: 420, easing: "cubic-bezier(.2,0,0,1)" },
+		{ id: "layout-resize", ...resizeTiming },
 	);
+}
+
+// Interpolate the grid itself so the symbols retain their proportions.
+export function setupKeypadMotion(
+	deck: HTMLElement,
+	keys: HTMLElement,
+	rows: HTMLElement,
+	sync: () => void,
+) {
+	const root = document.documentElement;
+	const parts = [
+		[deck, ["width", "margin", "padding"]],
+		[keys, ["--key-h", "--key-font", "--key-icon", "gap"]],
+		[rows, ["height"]],
+	] as const;
+	const measure = () =>
+		parts.map(([element, properties]) => {
+			const style = getComputedStyle(element);
+			return Object.fromEntries(
+				properties.map((name) => [name, style.getPropertyValue(name)]),
+			);
+		});
+	let running: Animation[] = [];
+	function cancel() {
+		if (!running.length) return;
+		for (const animation of running) animation.cancel();
+		running = [];
+		root.classList.remove("keypad-shifting");
+		rows.style.removeProperty("--moving-width");
+		sync();
+	}
+	window.addEventListener("resize", cancel);
+	reduced.addEventListener("change", cancel);
+	return {
+		cancel,
+		toggle(update: () => void) {
+			if (reduced.matches) return update();
+			const scrollTop = rows.scrollTop;
+			const before = measure();
+			cancel();
+			update();
+			const after = measure();
+			const compact = root.classList.contains("side-keypad");
+			root.classList.add("keypad-shifting");
+			// Give the keyboard a head start when docking, and the rows when opening.
+			const lead = 120;
+			running = parts.map(([element], i) => {
+				const follows = element === rows ? compact : !compact;
+				return element.animate([before[i], after[i]], {
+					id: "keypad-resize",
+					easing: resizeTiming.easing,
+					duration: resizeTiming.duration - lead,
+					delay: follows ? lead : 0,
+					fill: "both",
+				});
+			});
+			// Measuring the taller sheet may have clamped its scroll position.
+			rows.scrollTop = scrollTop;
+			const current = running;
+			void Promise.allSettled(
+				current.map((animation) => animation.finished),
+			).then(() => {
+				if (running === current) cancel();
+			});
+		},
+	};
 }
 export function move(
 	el: Element,
