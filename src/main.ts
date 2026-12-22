@@ -1,10 +1,10 @@
 import {
 	Maximize2,
 	Minimize2,
+	PanelRight,
 	Settings,
 	Moon,
 	Keyboard,
-	CircleCheck,
 	Undo2,
 	Redo2,
 	Trash2,
@@ -63,11 +63,11 @@ const icons: Record<string, IconNode> = {
 	moon: Moon,
 	settings: Settings,
 	keyboard: Keyboard,
-	check: CircleCheck,
 	undo: Undo2,
 	redo: Redo2,
 	trash: Trash2,
 	grid: Grid2x2,
+	"panel-right": PanelRight,
 };
 for (const button of all("[data-icon]")) {
 	button.append(icon(icons[button.dataset.icon ?? ""]));
@@ -84,7 +84,7 @@ function save(key: string, value: string) {
 	try {
 		localStorage.setItem(`kalkuel.${key}`, value);
 	} catch {
-		get("#saved").textContent = "Speichern nicht verfügbar";
+		get("#storage-error").hidden = false;
 	}
 }
 function initial() {
@@ -626,6 +626,7 @@ document.addEventListener("pointerup", (e) => {
 	if (button && !button.disabled) move(button, "scale(.94)", 335, 0, false);
 });
 const expand = get<HTMLButtonElement>("#expand");
+const keypadLayout = get<HTMLButtonElement>("#keypad-layout");
 const syncKeypadSize = setupKeypadResize(load, save);
 function syncSize() {
 	const expanded = root.classList.contains("expanded");
@@ -634,6 +635,11 @@ function syncSize() {
 	expand.title = expand.ariaLabel = expanded
 		? "Kompakte Ansicht"
 		: "Fenster ausfüllen";
+	const sideKeypad = root.classList.contains("side-keypad");
+	keypadLayout.ariaPressed = String(sideKeypad);
+	keypadLayout.title = sideKeypad
+		? "Tastatur unten über die ganze Breite"
+		: "Kompakte Tastatur rechts";
 }
 expand.onclick = () => {
 	resizeLayout(get("main"), () => {
@@ -641,6 +647,11 @@ expand.onclick = () => {
 		syncSize();
 		syncKeypadSize();
 	});
+};
+keypadLayout.onclick = () => {
+	save("side-keypad", String(root.classList.toggle("side-keypad")));
+	syncSize();
+	syncKeypadSize();
 };
 syncSize();
 const customMenu = get<HTMLInputElement>("#context-menu");

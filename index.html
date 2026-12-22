@@ -14,6 +14,7 @@
         theme = localStorage.getItem("kalkuel.theme")
         palette = localStorage.getItem("kalkuel.palette")
         root.classList.toggle("expanded", localStorage.getItem("kalkuel.expanded") === "true")
+        root.classList.toggle("side-keypad", localStorage.getItem("kalkuel.side-keypad") === "true")
       } catch {}
       root.dataset.palette = ["ocean", "sage", "rose", "amber"].includes(palette) ? palette : "indigo"
       root.dataset.theme = theme === "dark" || theme === "light" ? theme :
@@ -33,6 +34,7 @@
     <span class="subtitle">Wissenschaftlicher Rechner</span>
     <nav aria-label="Werkzeuge">
       <button id="expand" aria-label="Fenster ausfüllen" aria-pressed="false"></button>
+      <button id="keypad-layout" data-icon="panel-right" aria-label="Kompakte Tastatur rechts" aria-pressed="false"></button>
       <button id="theme" data-icon="moon" aria-label="Dunkles Design"></button>
       <button data-icon="settings" data-open="settings" aria-label="Einstellungen"></button>
     </nav>
@@ -60,7 +62,7 @@
   </section>
   <footer>
     <button data-open="help"><span data-icon="keyboard"></span>Tastenkürzel</button>
-    <span id="saved"><span data-icon="check"></span><span id="status">Lokal gespeichert</span></span>
+    <span id="storage-error" role="status" hidden>Speichern nicht verfügbar</span>
   </footer>
 </main>
 <dialog id="settings" aria-labelledby="prefs">
@@ -106,6 +108,7 @@
   <p>Tippe <b>2+3</b> und dann <b>/</b>. Die 3 steht jetzt im Zähler. Markiere einen größeren Ausdruck, um ihn vollständig in den Zähler zu übernehmen. Gib den Nenner ein und drücke <b>→</b>, um hinter dem Bruch weiterzurechnen. Mit <b>(</b> direkt vor dem Bruch klammerst du ihn ein.</p>
   <p>Füge LaTeX mit Strg + V ein. Strg + C kopiert die Auswahl oder die gesamte Zeile im gewählten Kopierformat. Ein Rechtsklick auf eine Zeile bietet beide Kopierformate an. Mit F2 oder einem Doppelklick bearbeitest du die Formel als Text.</p>
   <h3>Fensterfüllende Ansicht</h3>
+  <p>In breiten Fenstern kannst du die Tastatur über die Schaltfläche „Kompakte Tastatur rechts“ seitlich anordnen. Die Rechenzeilen nutzen dann links die volle Höhe.</p>
   <p>Ziehe die Leiste über der Tastatur nach oben oder unten. Du kannst sie auch mit Tab auswählen und die Höhe mit <b>↑</b> und <b>↓</b> ändern.</p>
   <p>Kalkül rechnet mit ganzen Zahlen und Brüchen exakt und zeigt Näherungswerte gerundet an. Nur dieser Browser speichert dein Blatt.</p>
 </dialog>

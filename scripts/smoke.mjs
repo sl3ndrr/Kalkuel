@@ -456,6 +456,20 @@ async function checkStoredInputs() {
 			await page.getByRole("textbox", { name: "Zeile 4" }).inputValue(),
 			"#1+#3",
 		);
+		assert.equal(
+			await page.getByText("Lokal gespeichert", { exact: true }).count(),
+			0,
+		);
+		await page.evaluate(() => {
+			Storage.prototype.setItem = () => {
+				throw new Error("Storage unavailable");
+			};
+		});
+		await legacy.fill("2+2");
+		await page
+			.getByText("Speichern nicht verfügbar", { exact: true })
+			.waitFor();
+		assert.equal(await page.locator(".row .value").first().textContent(), "4");
 	} finally {
 		await page.close();
 	}
@@ -506,6 +520,60 @@ async function checkExpanded(page) {
 	assert.ok(
 		await page.locator("#rows").evaluate((el) => el.clientHeight >= 94),
 	);
+	const side = page.getByRole("button", { name: "Kompakte Tastatur rechts" });
+	const rows = page.locator("#rows");
+	const deck = page.locator(".deck");
+	const previousHeight = await height();
+	const stacked = await rows.boundingBox();
+	assert.equal(await side.getAttribute("aria-pressed"), "false");
+	await side.tap();
+	assert.equal(await side.getAttribute("aria-pressed"), "true");
+	assert.equal(await handle.isVisible(), false);
+	const worksheet = await rows.boundingBox();
+	const keyboard = await deck.boundingBox();
+	assert.ok(
+		Math.abs(keyboard.width / (worksheet.width + keyboard.width) - 1 / 3) <
+			0.02,
+	);
+	assert.equal(worksheet.y, keyboard.y);
+	assert.equal(worksheet.height, keyboard.height);
+	assert.ok(worksheet.height > stacked.height + 100);
+	assert.equal(worksheet.x + worksheet.width, keyboard.x);
+	for (const layer of ["functions", "letters", "basic"]) {
+		await page.locator(`[data-layer="${layer}"]`).tap();
+		assert.equal(
+			await deck.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+			true,
+		);
+		assert.ok(await page.locator("#keys button").first().isVisible());
+	}
+	const input = page.locator(".active input");
+	const expression = await input.inputValue();
+	await page.locator('[data-code="7"]').tap();
+	assert.equal(await input.inputValue(), `${expression}7`);
+	await page.locator("#undo").tap();
+	assert.equal(await input.inputValue(), expression);
+	await page.reload();
+	assert.equal(await side.getAttribute("aria-pressed"), "true");
+	assert.equal(await handle.isVisible(), false);
+	assert.equal(await input.inputValue(), expression);
+	await page.setViewportSize({ width: 900, height: 900 });
+	assert.equal(await side.isVisible(), false);
+	await handle.waitFor();
+	assert.ok((await deck.boundingBox()).y > (await rows.boundingBox()).y);
+	await page.setViewportSize({ width: 1280, height: 900 });
+	await side.waitFor();
+	assert.equal(await side.getAttribute("aria-pressed"), "true");
+	assert.equal(await handle.isVisible(), false);
+	await toggle();
+	assert.equal(await side.isVisible(), false);
+	assert.ok((await deck.boundingBox()).y > (await rows.boundingBox()).y);
+	await toggle();
+	assert.equal(await side.getAttribute("aria-pressed"), "true");
+	await side.tap();
+	assert.equal(await handle.isVisible(), true);
+	assert.equal(await height(), previousHeight);
+	assert.equal(await side.getAttribute("aria-pressed"), "false");
 	await page.emulateMedia({ reducedMotion: "no-preference" });
 	assert.equal(await toggle(), true);
 	assert.equal(await handle.isVisible(), false);
@@ -615,6 +683,10 @@ try {
 	await page.locator('html[data-theme="light"]').waitFor();
 	await page.keyboard.press("Escape");
 	await checkExpanded(page);
+	assert.equal(
+		await page.getByText("Lokal gespeichert", { exact: true }).count(),
+		0,
+	);
 	assert.deepEqual(errors, []);
 	console.log("Smoke-Test bestanden.");
 } finally {

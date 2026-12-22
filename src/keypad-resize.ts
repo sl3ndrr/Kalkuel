@@ -63,7 +63,7 @@ export function setupKeypadResize(
 	}
 
 	function sync() {
-		if (!root.classList.contains("expanded")) {
+		if (!root.classList.contains("expanded") || handle.offsetHeight === 0) {
 			deck.style.removeProperty("--resized-key-height");
 			return;
 		}
