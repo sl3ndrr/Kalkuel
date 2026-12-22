@@ -1077,8 +1077,7 @@ button:active:not(:disabled) {
 .expanded #keys button:active {
 	border-radius: 12px;
 }
-#expand[aria-pressed="true"],
-#keypad-layout[aria-pressed="true"] {
+#expand[aria-pressed="true"] {
 	background: var(--op);
 	color: var(--accent-ink);
 }
@@ -1086,32 +1085,58 @@ button:active:not(:disabled) {
 	display: none;
 }
 @media (min-width: 1024px) {
+	.expanded .deck {
+		position: relative;
+		padding-left: 52px;
+	}
 	.expanded #keypad-layout {
 		display: inline-flex;
+		position: absolute;
+		left: 8px;
+		top: 50%;
+		translate: 0 -50%;
+		width: 36px;
+		height: 72px;
+		background: var(--paper);
+		color: var(--accent-ink);
+		box-shadow: 0 1px 4px #1c246014;
+	}
+	.expanded #keypad-layout:is(:hover, :focus-visible) {
+		background: var(--accent);
+		color: var(--on);
+	}
+	.expanded :where(#keypad-layout) svg {
+		width: 24px;
+		height: 24px;
+		stroke-width: 2.4;
 	}
 	.expanded.side-keypad .calculator {
-		grid-template-columns: minmax(0, 2fr) minmax(350px, 1fr);
+		position: relative;
+		container-type: inline-size;
+		--side-width: max(390px, 33.333cqw);
 		grid-template-rows: minmax(0, 1fr);
 	}
 	.expanded.side-keypad #rows {
-		border-radius: var(--r) 0 0 var(--r);
+		grid-area: 1 / 1;
+		border-radius: var(--r);
+	}
+	.expanded.side-keypad :is(.beside-keypad, .beside-keypad ~ .row) {
+		margin-right: calc(var(--side-width) + 8px);
 	}
 	.expanded.side-keypad #keypad-resizer {
 		display: none;
 	}
 	.expanded.side-keypad .deck {
-		display: flex;
-		flex-direction: column;
-		justify-content: safe flex-end;
+		grid-area: 1 / 1;
+		place-self: end;
+		width: var(--side-width);
+		margin: 0 12px 12px 0;
+		max-height: calc(100% - 12px);
 		min-height: 0;
 		overflow: auto;
-		padding: clamp(8px, 1.4vw, 16px);
-		border-radius: 0 var(--r) var(--r) 0;
+		padding: 12px 12px 12px 52px;
+		border-radius: 24px;
 		container-type: inline-size;
-	}
-	.expanded.side-keypad .toolbar,
-	.expanded.side-keypad #keys {
-		flex: none;
 	}
 	.expanded.side-keypad .toolbar {
 		flex-wrap: wrap;
@@ -1124,6 +1149,11 @@ button:active:not(:disabled) {
 	.expanded.side-keypad .toolbar :where(.switch) button {
 		height: 34px;
 		padding-inline: 8px;
+	}
+	@container (max-width: 350px) {
+		.expanded.side-keypad .toolbar :where(.switch) button {
+			padding-inline: 5px;
+		}
 	}
 	.expanded.side-keypad .tools {
 		margin-left: auto;

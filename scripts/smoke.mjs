@@ -475,6 +475,44 @@ async function checkStoredInputs() {
 	}
 }
 
+async function checkRowWidths(page) {
+	const rows = page.locator("#rows");
+	const input = rows.locator(".active input");
+	await input.evaluate((field) => {
+		const data = new DataTransfer();
+		data.setData("text/plain", Array(16).fill("2/3+1").join("\n"));
+		field.dispatchEvent(
+			new ClipboardEvent("paste", { bubbles: true, clipboardData: data }),
+		);
+	});
+	for (const scrollToEnd of [false, true]) {
+		const widths = await rows.evaluate(async (sheet, end) => {
+			sheet.scrollTop = end ? sheet.scrollHeight : 0;
+			await new Promise((resolve) =>
+				requestAnimationFrame(() => requestAnimationFrame(resolve)),
+			);
+			const bounds = sheet.getBoundingClientRect();
+			const keypad = document.querySelector(".deck").getBoundingClientRect();
+			const visible = Array.from(sheet.children, (row) =>
+				row.getBoundingClientRect(),
+			).filter((row) => row.bottom > bounds.top && row.top < bounds.bottom);
+			return {
+				above: visible
+					.filter((row) => row.bottom <= keypad.top - 1)
+					.map((row) => bounds.right - row.right),
+				beside: visible
+					.filter((row) => row.bottom > keypad.top + 1)
+					.map((row) => keypad.left - row.right),
+			};
+		}, scrollToEnd);
+		for (const gaps of [widths.above, widths.beside]) {
+			assert.ok(gaps.length > 0);
+			assert.ok(gaps.every((gap) => gap >= 0 && gap < 40));
+		}
+	}
+	await page.locator("#undo").tap();
+}
+
 async function checkExpanded(page) {
 	await page.setViewportSize({ width: 1280, height: 900 });
 	const handle = page.getByRole("separator", { name: "Tastaturhöhe ändern" });
@@ -525,20 +563,47 @@ async function checkExpanded(page) {
 	const deck = page.locator(".deck");
 	const previousHeight = await height();
 	const stacked = await rows.boundingBox();
+	const input = page.locator(".active input");
+	const expression = await input.inputValue();
+	const checkLeftEdge = async () => {
+		const button = await side.boundingBox();
+		const keyboard = await deck.boundingBox();
+		assert.ok(button.x >= keyboard.x && button.x < keyboard.x + 16);
+		assert.ok(
+			Math.abs(
+				button.y + button.height / 2 - keyboard.y - keyboard.height / 2,
+			) < 2,
+		);
+	};
+	await checkLeftEdge();
 	assert.equal(await side.getAttribute("aria-pressed"), "false");
-	await side.tap();
+	await input.fill(Array(30).fill("12").join("+"));
+	await input.press("End");
+	await side.click();
+	await page.waitForFunction(() => {
+		const formula = document.querySelector(".active .formula");
+		const caret = formula.querySelector(".editor-caret");
+		return (
+			caret &&
+			formula.scrollLeft > 0 &&
+			caret.getBoundingClientRect().right <=
+				formula.getBoundingClientRect().right
+		);
+	});
+	await page.locator("#undo").tap();
+	assert.equal(await input.inputValue(), expression);
 	assert.equal(await side.getAttribute("aria-pressed"), "true");
 	assert.equal(await handle.isVisible(), false);
 	const worksheet = await rows.boundingBox();
 	const keyboard = await deck.boundingBox();
-	assert.ok(
-		Math.abs(keyboard.width / (worksheet.width + keyboard.width) - 1 / 3) <
-			0.02,
-	);
-	assert.equal(worksheet.y, keyboard.y);
-	assert.equal(worksheet.height, keyboard.height);
+	await checkLeftEdge();
+	assert.ok(Math.abs(keyboard.width / worksheet.width - 1 / 3) < 0.02);
+	assert.ok(keyboard.y > worksheet.y + 100);
+	assert.ok(worksheet.x + worksheet.width - keyboard.x - keyboard.width < 20);
+	assert.ok(worksheet.y + worksheet.height - keyboard.y - keyboard.height < 20);
 	assert.ok(worksheet.height > stacked.height + 100);
-	assert.equal(worksheet.x + worksheet.width, keyboard.x);
+	assert.equal(worksheet.width, stacked.width);
+	await checkRowWidths(page);
 	for (const layer of ["functions", "letters", "basic"]) {
 		await page.locator(`[data-layer="${layer}"]`).tap();
 		assert.equal(
@@ -547,8 +612,6 @@ async function checkExpanded(page) {
 		);
 		assert.ok(await page.locator("#keys button").first().isVisible());
 	}
-	const input = page.locator(".active input");
-	const expression = await input.inputValue();
 	await page.locator('[data-code="7"]').tap();
 	assert.equal(await input.inputValue(), `${expression}7`);
 	await page.locator("#undo").tap();

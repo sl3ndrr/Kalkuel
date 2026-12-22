@@ -1,7 +1,8 @@
 import {
 	Maximize2,
 	Minimize2,
-	PanelRight,
+	ChevronsLeft,
+	ChevronsRight,
 	Settings,
 	Moon,
 	Keyboard,
@@ -67,7 +68,6 @@ const icons: Record<string, IconNode> = {
 	redo: Redo2,
 	trash: Trash2,
 	grid: Grid2x2,
-	"panel-right": PanelRight,
 };
 for (const button of all("[data-icon]")) {
 	button.append(icon(icons[button.dataset.icon ?? ""]));
@@ -636,10 +636,11 @@ function syncSize() {
 		? "Kompakte Ansicht"
 		: "Fenster ausfüllen";
 	const sideKeypad = root.classList.contains("side-keypad");
+	keypadLayout.replaceChildren(icon(sideKeypad ? ChevronsLeft : ChevronsRight));
 	keypadLayout.ariaPressed = String(sideKeypad);
 	keypadLayout.title = sideKeypad
-		? "Tastatur unten über die ganze Breite"
-		: "Kompakte Tastatur rechts";
+		? "Tastatur auf volle Breite erweitern"
+		: "Tastatur nach rechts schieben";
 }
 expand.onclick = () => {
 	resizeLayout(get("main"), () => {

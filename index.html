@@ -34,7 +34,6 @@
     <span class="subtitle">Wissenschaftlicher Rechner</span>
     <nav aria-label="Werkzeuge">
       <button id="expand" aria-label="Fenster ausfüllen" aria-pressed="false"></button>
-      <button id="keypad-layout" data-icon="panel-right" aria-label="Kompakte Tastatur rechts" aria-pressed="false"></button>
       <button id="theme" data-icon="moon" aria-label="Dunkles Design"></button>
       <button data-icon="settings" data-open="settings" aria-label="Einstellungen"></button>
     </nav>
@@ -42,6 +41,7 @@
   <section class="calculator" aria-label="Rechner">
     <div id="rows" role="group" aria-label="Rechenzeilen"></div>
     <div class="deck">
+      <button id="keypad-layout" aria-label="Kompakte Tastatur rechts" aria-pressed="false" aria-controls="keys"></button>
       <div class="toolbar">
         <div class="switch layers" role="group" aria-label="Tastatur">
           <button data-layer="basic" aria-label="Standard" aria-pressed="true"><span data-icon="grid"></span><span class="long">Standard</span></button>
