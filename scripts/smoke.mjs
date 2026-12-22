@@ -115,6 +115,143 @@ async function checkFractions(page, field) {
 	await page.keyboard.press(")");
 	assert.equal(await result.textContent(), "undefiniert");
 	await formula.locator("msup mfrac").waitFor();
+	// An existing fraction and multiplication must stay outside the new numerator.
+	for (const key of ["/", "÷", "frac"]) {
+		await field.fill("");
+		await field.evaluate((el) => {
+			const data = new DataTransfer();
+			data.setData("text/plain", "\\frac{2}{3}\\cdot7+1");
+			el.dispatchEvent(
+				new ClipboardEvent("paste", { bubbles: true, clipboardData: data }),
+			);
+		});
+		assert.equal(toPlain(await field.inputValue()), "2/3*7+1");
+		if (key === "/") await page.keyboard.press(key);
+		else await page.locator(`[data-code="${key}"]`).tap();
+		assert.equal(await fraction.count(), 2);
+		assert.deepEqual(
+			await fraction.locator(":scope > :first-child").allTextContents(),
+			["2", "1"],
+		);
+		await fraction
+			.nth(1)
+			.locator(":scope > :last-child .editor-caret")
+			.waitFor();
+		await page.keyboard.type("2");
+		assert.equal(toPlain(await field.inputValue()), "2/3*7+1/2");
+		assert.equal(await result.textContent(), "5,1666666667");
+	}
+	await field.fill("");
+	await page.keyboard.type("2/3");
+	await page.keyboard.press("ArrowRight");
+	await page.keyboard.type("*7+1");
+	const lastDigit = await formula.locator("mn").last().boundingBox();
+	await page.mouse.click(
+		lastDigit.x + lastDigit.width,
+		lastDigit.y + lastDigit.height / 2,
+	);
+	assert.equal(
+		await field.evaluate((el) => el.selectionStart),
+		(await field.inputValue()).length,
+	);
+	await page.keyboard.type("/2");
+	assert.equal(toPlain(await field.inputValue()), "2/3*7+1/2");
+}
+
+async function checkNoticeLayout(page) {
+	const notice = page.locator("#notice");
+	const main = page.locator("main");
+	const before = await main.boundingBox();
+	await notice.evaluate((el) => {
+		el.textContent = "Kopiert";
+	});
+	assert.deepEqual(
+		await main.boundingBox(),
+		before,
+		"Notice must not move the calculator",
+	);
+	await notice.evaluate((el) => {
+		el.textContent = "";
+	});
+	assert.deepEqual(await main.boundingBox(), before);
+}
+
+async function checkClipboard(page, field) {
+	// Exercise the copy event without overwriting the machine's clipboard.
+	const copy = (selection) =>
+		field.evaluate((el, selection) => {
+			el.focus();
+			el.setSelectionRange(
+				...(selection ?? [el.value.length, el.value.length]),
+			);
+			const data = new DataTransfer();
+			const event = new ClipboardEvent("copy", {
+				bubbles: true,
+				cancelable: true,
+				clipboardData: data,
+			});
+			el.dispatchEvent(event);
+			return {
+				text: data.getData("text/plain"),
+				handled: event.defaultPrevented,
+			};
+		}, selection);
+	await field.fill("2/3*7+1");
+	// Verify the real keyboard shortcut generates the copy event, without
+	// letting the test modify the system clipboard.
+	await field.evaluate((el) => {
+		el.focus();
+		el.setSelectionRange(el.value.length, el.value.length);
+		document.addEventListener(
+			"copy",
+			(event) => {
+				event.preventDefault();
+				event.stopImmediatePropagation();
+				el.dataset.copyShortcut = "true";
+			},
+			{ capture: true, once: true },
+		);
+	});
+	await page.keyboard.press("Control+c");
+	assert.equal(await field.getAttribute("data-copy-shortcut"), "true");
+	const before = await page.locator("main").boundingBox();
+	assert.deepEqual(await copy(), {
+		text: "\\frac{2}{3}\\cdot7+1",
+		handled: true,
+	});
+	assert.equal(await page.locator("#notice").textContent(), "Kopiert");
+	assert.deepEqual(await page.locator("main").boundingBox(), before);
+	await page.waitForFunction(
+		() => document.getElementById("notice")?.textContent === "",
+	);
+	assert.deepEqual(await page.locator("main").boundingBox(), before);
+	const endOfFraction = (await field.inputValue()).indexOf("*");
+	assert.deepEqual(await copy([0, endOfFraction]), {
+		text: "\\frac{2}{3}",
+		handled: true,
+	});
+	await page.locator('[data-open="settings"]').tap();
+	const latex = page.locator('[data-copy-format="latex"]');
+	const plain = page.locator('[data-copy-format="text"]');
+	assert.equal(await latex.getAttribute("aria-pressed"), "true");
+	await plain.tap();
+	assert.equal(await plain.getAttribute("aria-pressed"), "true");
+	await page.keyboard.press("Escape");
+	assert.deepEqual(await copy(), { text: "2/3*7+1", handled: true });
+	assert.deepEqual(await copy([0, endOfFraction]), {
+		text: "2/3",
+		handled: true,
+	});
+	await page.reload();
+	assert.deepEqual(await copy(), { text: "2/3*7+1", handled: true });
+	await page.locator('[data-open="settings"]').tap();
+	assert.equal(await plain.getAttribute("aria-pressed"), "true");
+	await latex.tap();
+	await page.keyboard.press("Escape");
+	assert.deepEqual(await copy(), {
+		text: "\\frac{2}{3}\\cdot7+1",
+		handled: true,
+	});
 }
 
 async function checkEditing(page, field) {
@@ -431,6 +568,7 @@ try {
 	assert.equal(await page.locator(".value").textContent(), "6,1666666667");
 	await first.press("Shift+F10");
 	await page.getByRole("menuitem", { name: "Als LaTeX kopieren" }).waitFor();
+	await page.getByRole("menuitem", { name: "Als Text kopieren" }).waitFor();
 	await page.keyboard.press("Escape");
 	for (const n of [170, 171, 172]) {
 		await first.fill(`${n}!`);
@@ -441,6 +579,8 @@ try {
 	await first.fill("(-1)!");
 	assert.equal(await page.locator(".value").textContent(), "undefiniert");
 	await checkFractions(page, first);
+	await checkNoticeLayout(page);
+	await checkClipboard(page, first);
 	await checkEditing(page, first);
 	await first.fill("123456789*987654321");
 	assert.equal(

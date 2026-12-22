@@ -646,7 +646,28 @@ syncSize();
 const customMenu = get<HTMLInputElement>("#context-menu");
 customMenu.checked = load("context-menu") !== "false";
 customMenu.onchange = () => save("context-menu", String(customMenu.checked));
-setupRowMenu(rows, sheet, (index) => results[index], refresh);
+let copyFormat: "latex" | "text" =
+	load("copy-format") === "text" ? "text" : "latex";
+const copyChoices = all("[data-copy-format]");
+function showCopyFormat() {
+	for (const button of copyChoices)
+		selectButton(button, button.dataset.copyFormat === copyFormat);
+}
+for (const button of copyChoices) {
+	button.onclick = () => {
+		copyFormat = button.dataset.copyFormat === "text" ? "text" : "latex";
+		save("copy-format", copyFormat);
+		showCopyFormat();
+	};
+}
+showCopyFormat();
+setupRowMenu(
+	rows,
+	sheet,
+	(index) => results[index],
+	refresh,
+	() => copyFormat,
+);
 for (const key of ["complex", "large", "linear", "contrast"]) {
 	const cb = get<HTMLInputElement>(`#${key}`);
 	cb.checked = load(key) === "true";

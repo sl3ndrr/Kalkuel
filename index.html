@@ -73,6 +73,11 @@
   </div>
   <label id="palette-label">Farbschema</label>
   <div id="palettes" class="palettes" role="group" aria-labelledby="palette-label"></div>
+  <label id="copy-format-label">Kopierformat (Strg + C)</label>
+  <div class="switch" role="group" aria-labelledby="copy-format-label">
+    <button data-copy-format="latex" aria-pressed="true">LaTeX</button>
+    <button data-copy-format="text" aria-pressed="false">Text</button>
+  </div>
   <label>Eigenes Kontextmenü<input type="checkbox" id="context-menu" checked></label>
   <label>Große Anzeige<input type="checkbox" id="large"></label>
   <label>Hoher Kontrast<input type="checkbox" id="contrast"></label>
@@ -98,8 +103,8 @@
   <p>Das Bruchsymbol wechselt zwischen Bruch und Dezimalzahl. Mit × am Zeilenende entfernst du eine Zeile. Der Papierkorb leert das Blatt. Beides lässt sich rückgängig machen.</p>
   <h3>Eingabe</h3>
   <p>Dezimalzeichen sind Komma und Punkt. Trenne Argumente mit Semikolon, etwa <b>mean(1,5;2;4)</b> oder <b>root(3;8)</b>. Nutze ^ für Potenzen.</p>
-  <p>Tippe <b>2+3</b> und dann <b>/</b>. Die Summe steht jetzt im Zähler. Gib den Nenner ein und drücke <b>→</b>, um hinter dem Bruch weiterzurechnen. Mit <b>(</b> direkt vor dem Bruch klammerst du ihn ein.</p>
-  <p>Füge LaTeX mit Strg + V ein. Ein Rechtsklick auf eine Zeile bietet den Ausdruck als LaTeX oder als Text zum Kopieren an. Mit F2 oder einem Doppelklick bearbeitest du die Formel als Text.</p>
+  <p>Tippe <b>2+3</b> und dann <b>/</b>. Die 3 steht jetzt im Zähler. Markiere einen größeren Ausdruck, um ihn vollständig in den Zähler zu übernehmen. Gib den Nenner ein und drücke <b>→</b>, um hinter dem Bruch weiterzurechnen. Mit <b>(</b> direkt vor dem Bruch klammerst du ihn ein.</p>
+  <p>Füge LaTeX mit Strg + V ein. Strg + C kopiert die Auswahl oder die gesamte Zeile im gewählten Kopierformat. Ein Rechtsklick auf eine Zeile bietet beide Kopierformate an. Mit F2 oder einem Doppelklick bearbeitest du die Formel als Text.</p>
   <h3>Fensterfüllende Ansicht</h3>
   <p>Ziehe die Leiste über der Tastatur nach oben oder unten. Du kannst sie auch mit Tab auswählen und die Höhe mit <b>↑</b> und <b>↓</b> ändern.</p>
   <p>Kalkül rechnet mit ganzen Zahlen und Brüchen exakt und zeigt Näherungswerte gerundet an. Nur dieser Browser speichert dein Blatt.</p>
