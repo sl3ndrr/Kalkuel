@@ -181,6 +181,30 @@ test("power blocks distinguish the end of the exponent from the outside", () => 
 	assert.equal(value(type("!", outside).text), "40320");
 });
 
+test("power after a function attaches to that function and puts the caret in the exponent", () => {
+	for (const [prefix, suffix] of [
+		["e+sin(π)", ""],
+		["2+sin(π)", "+4"],
+		["2*(3+4)", ""],
+		["2+sqrt(9)", ""],
+		["2+((1)/(2))", ""],
+	]) {
+		const power = editExpression("^", prefix + suffix, prefix.length);
+		assert.deepEqual(power, {
+			text: `${prefix}^()${suffix}`,
+			caret: prefix.length + 2,
+		});
+		assert.ok(caretPositions(power.text).includes(power.caret));
+		const filled = type("2", power);
+		assert.equal(filled.text, `${prefix}^(2)${suffix}`);
+		assert.equal(filled.caret, prefix.length + 3);
+	}
+	const native = normalizeExpression("e+sin(π)^");
+	assert.equal(native.text, "e+sin(π)^()");
+	assert.equal(native.start, native.text.length - 1);
+	assert.equal(native.end, native.start);
+});
+
 test("legacy powers preserve parsing, including postfix operators and associativity", () => {
 	for (const original of [
 		"2^3^2",

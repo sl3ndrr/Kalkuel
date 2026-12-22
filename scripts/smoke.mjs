@@ -273,7 +273,7 @@ async function checkEditing(page, field) {
 		[",5+1", "1,5"],
 		[".5+1", "1,5"],
 		["sin30", "0,5"],
-		["1.000+1", "1001"],
+		["1.000+1", "1\u202f001"],
 		["1.5+1", "2,5"],
 	]) {
 		await type(keys);
@@ -285,6 +285,44 @@ async function checkEditing(page, field) {
 	assert.equal(await formula.locator("msup .editor-caret").count(), 0);
 	await page.keyboard.type("4");
 	assert.equal(await result.textContent(), "32");
+	for (const entry of ["key", "dead", "text"]) {
+		await field.fill("");
+		await field.evaluate((el) => {
+			const data = new DataTransfer();
+			data.setData("text/plain", "e+\\sin\\left(\\pi\\right)");
+			el.dispatchEvent(
+				new ClipboardEvent("paste", { bubbles: true, clipboardData: data }),
+			);
+		});
+		assert.equal(await field.inputValue(), "e+sin(π)");
+		assert.equal(await formula.locator("mtext").last().textContent(), "π");
+		if (entry === "dead") {
+			await field.evaluate((el) =>
+				el.dispatchEvent(
+					new KeyboardEvent("keydown", {
+						key: "Dead",
+						code: "Backquote",
+						bubbles: true,
+						cancelable: true,
+					}),
+				),
+			);
+		} else if (entry === "text") await page.keyboard.insertText("^");
+		else await page.keyboard.press("^");
+		assert.equal(await field.inputValue(), "e+sin(π)^()");
+		await formula.locator("msup > :last-child .editor-caret").waitFor();
+		await page.keyboard.type("2");
+		assert.equal(await field.inputValue(), "e+sin(π)^(2)");
+	}
+	await field.fill("2+");
+	await field.evaluate((el) => {
+		const data = new DataTransfer();
+		data.setData("text/plain", "\\pi");
+		el.dispatchEvent(
+			new ClipboardEvent("paste", { bubbles: true, clipboardData: data }),
+		);
+	});
+	assert.equal(await field.inputValue(), "2+π");
 	await type("1/2");
 	await page.keyboard.press("Tab");
 	assert.equal(
@@ -429,7 +467,7 @@ async function checkStoredInputs() {
 		await page.reload();
 		assert.equal(
 			await page.locator(".row .value").first().textContent(),
-			"1235",
+			"1\u202f235",
 		);
 		await page.evaluate(() => localStorage.setItem("kalkuel.linear", "true"));
 		await page.reload();
@@ -450,7 +488,7 @@ async function checkStoredInputs() {
 		assert.equal(await legacy.inputValue(), "1,5+1");
 		assert.deepEqual(
 			(await page.locator(".row .value").allTextContents()).slice(0, 2),
-			["2,5", "1001"],
+			["2,5", "1\u202f001"],
 		);
 		assert.equal(
 			await page.getByRole("textbox", { name: "Zeile 4" }).inputValue(),
@@ -748,7 +786,10 @@ try {
 	await page.keyboard.press("Escape");
 	for (const n of [170, 171, 172]) {
 		await first.fill(`${n}!`);
-		assert.match(await page.locator(".value").textContent(), /^\d{307,312}$/);
+		assert.match(
+			(await page.locator(".value").textContent()).replaceAll("\u202f", ""),
+			/^\d{307,312}$/,
+		);
 	}
 	await first.fill("1495!");
 	await page.getByText(/Fakultät außerhalb des Rechenbereichs/).waitFor();
@@ -761,18 +802,41 @@ try {
 	await first.fill("123456789*987654321");
 	assert.equal(
 		await page.locator(".value").textContent(),
-		"121932631112635269",
+		"121\u202f932\u202f631\u202f112\u202f635\u202f269",
 	);
+	await first.fill("1234567+0,5");
+	const spaceChoice = page.locator('[data-thousands-separator="space"]');
+	const dotChoice = page.locator('[data-thousands-separator="dot"]');
+	const numberFormula = page.locator(".row .formula");
+	assert.equal(await numberFormula.locator('mspace[width=".2em"]').count(), 2);
+	await page.locator('[data-open="settings"]').tap();
+	assert.equal(await spaceChoice.getAttribute("aria-pressed"), "true");
+	await dotChoice.tap();
+	assert.equal(await dotChoice.getAttribute("aria-pressed"), "true");
+	await page.keyboard.press("Escape");
+	assert.equal(await page.locator(".value").textContent(), "1.234.567,5");
+	assert.equal(
+		(await numberFormula.locator("mn").allTextContents()).join(""),
+		"1.234.5670,5",
+	);
+	assert.equal(await first.inputValue(), "1234567+0,5");
+	await page.reload();
+	assert.equal(await page.locator(".value").textContent(), "1.234.567,5");
+	await page.locator('[data-open="settings"]').tap();
+	assert.equal(await dotChoice.getAttribute("aria-pressed"), "true");
+	await spaceChoice.tap();
+	await page.keyboard.press("Escape");
+	assert.equal(await page.locator(".value").textContent(), "1\u202f234\u202f567,5");
 	await first.fill("200+10%+5%");
 	assert.equal(await page.locator(".value").textContent(), "231");
 	await first.fill("1000+0,5");
 	await first.press("Enter");
-	await page.getByRole("button", { name: /^Ergebnis 1000,5 / }).tap();
+	await page.getByRole("button", { name: /^Ergebnis 1\s000,5 / }).tap();
 	assert.equal(await second.inputValue(), "#1");
 	await page.locator('[data-code="×"]').tap();
 	await page.locator('[data-code="2"]').tap();
 	const result = page.locator(".row").nth(1).locator(".value");
-	assert.equal(await result.textContent(), "2001");
+	assert.equal(await result.textContent(), "2\u202f001");
 
 	await first.fill("1,5+1");
 	assert.equal(await result.textContent(), "5");

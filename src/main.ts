@@ -32,6 +32,7 @@ import {
 	normalizeExpression,
 } from "./editor-model.ts";
 import { EditorView } from "./editor-view.ts";
+import { formatGroupedNumbers, type ThousandsStyle } from "./number-display.ts";
 import { MAX_SOURCE_LENGTH } from "./parser.ts";
 
 import { get } from "./dom.ts";
@@ -102,6 +103,8 @@ sheet.focus(sheet.lines.length - 1);
 let angle: Angle = load("angle") === "rad" ? "rad" : "deg";
 let complex = load("complex") === "true";
 let linear = load("linear") === "true";
+let thousands: ThousandsStyle =
+	load("thousands-separator") === "dot" ? "dot" : "space";
 let layer: Layer = "basic";
 let upper = false;
 const current = () => get<HTMLInputElement>(".active input", rows);
@@ -141,7 +144,7 @@ function showSelection(field: HTMLInputElement) {
 	const expr = field.closest(".expr");
 	if (!expr) return;
 	expr.classList.toggle("structured", structured(field));
-	editors.get(field)?.render(!structured(field));
+	editors.get(field)?.render(!structured(field), thousands);
 	if (
 		document.activeElement === field &&
 		sheet.lines[sheet.active].text === field.value
@@ -249,6 +252,18 @@ function createRow(id: number) {
 		delete field.dataset.composing;
 		field.dispatchEvent(new Event("input"));
 	});
+	field.addEventListener("beforeinput", (event) => {
+		if (
+			structured(field) &&
+			event.cancelable &&
+			!event.isComposing &&
+			event.inputType === "insertText" &&
+			event.data === "^"
+		) {
+			event.preventDefault();
+			apply("^");
+		}
+	});
 	field.oninput = () => {
 		sheet.focus(idx());
 		const start = field.selectionStart ?? field.value.length;
@@ -327,14 +342,18 @@ function render() {
 		answer.hidden = !result.value || result.literal === true;
 		const value = get(".value", row);
 		const asFraction = fraction && result.fraction;
-		if (asFraction && !linear) {
-			value.innerHTML = `<math><mfrac><mn>${asFraction[0]}</mn><mn>${asFraction[1]}</mn></mfrac></math>`;
+		const displayedFraction = asFraction
+			? asFraction.map((part) => formatGroupedNumbers(part, thousands))
+			: undefined;
+		const displayedValue = formatGroupedNumbers(result.value ?? "", thousands);
+		if (displayedFraction && !linear) {
+			value.innerHTML = `<math><mfrac><mn>${displayedFraction[0]}</mn><mn>${displayedFraction[1]}</mn></mfrac></math>`;
 		} else
-			value.textContent = asFraction
-				? asFraction.join("/")
-				: (result.value ?? "");
+			value.textContent = displayedFraction
+				? displayedFraction.join("/")
+				: displayedValue;
 		value.title = `${i < sheet.active ? "Verweis einfügen" : "In neuer Zeile verwenden"} (#${i + 1})`;
-		value.ariaLabel = `Ergebnis ${asFraction ? asFraction.join(" durch ") : result.value} – ${value.title}`;
+		value.ariaLabel = `Ergebnis ${displayedFraction ? displayedFraction.join(" durch ") : displayedValue} – ${value.title}`;
 		const toggle = get(".toggle", row);
 		toggle.hidden = !result.fraction;
 		toggle.title = toggle.ariaLabel = asFraction
@@ -487,6 +506,9 @@ document.addEventListener("keydown", (e) => {
 		return;
 	const ctrl = e.ctrlKey || e.metaKey;
 	const key = e.key.toLowerCase();
+	// On German keyboard layouts the physical circumflex key is a dead key.
+	const typedKey =
+		e.key === "Dead" && e.code === "Backquote" && !e.shiftKey ? "^" : e.key;
 	if (ctrl && (key === "z" || key === "y")) {
 		e.preventDefault();
 		if (key === "y" || e.shiftKey) sheet.redo();
@@ -511,7 +533,7 @@ document.addEventListener("keydown", (e) => {
 		return;
 	}
 	if (document.activeElement !== input) {
-		if (ctrl || e.altKey || e.key.length !== 1 || e.key === " ") return;
+		if (ctrl || e.altKey || typedKey.length !== 1 || typedKey === " ") return;
 		focus();
 	}
 	if (e.key === "Enter") {
@@ -595,11 +617,11 @@ document.addEventListener("keydown", (e) => {
 		} else if (
 			e.key === "Backspace" ||
 			e.key === "Delete" ||
-			e.key.length === 1
+			typedKey.length === 1
 		) {
 			e.preventDefault();
 			apply(
-				e.key === "Backspace" ? "back" : e.key === "Delete" ? "delete" : e.key,
+				e.key === "Backspace" ? "back" : e.key === "Delete" ? "delete" : typedKey,
 			);
 		}
 	} else if (!ctrl && !e.altKey && useAns(e.key, input)) {
@@ -680,6 +702,20 @@ for (const button of copyChoices) {
 	};
 }
 showCopyFormat();
+const thousandsChoices = all("[data-thousands-separator]");
+function showThousandsStyle() {
+	for (const button of thousandsChoices)
+		selectButton(button, button.dataset.thousandsSeparator === thousands);
+}
+for (const button of thousandsChoices) {
+	button.onclick = () => {
+		thousands = button.dataset.thousandsSeparator === "dot" ? "dot" : "space";
+		save("thousands-separator", thousands);
+		showThousandsStyle();
+		render();
+	};
+}
+showThousandsStyle();
 setupRowMenu(
 	rows,
 	sheet,

@@ -46,11 +46,11 @@ type Token = {
 
 export const MAX_SOURCE_LENGTH = 4096;
 
-// A period between complete three-digit groups separates thousands. Other
-// periods, including a leading one, are accepted as decimal-key aliases.
+// Periods and nonbreaking spaces between complete three-digit groups
+// separate thousands. Other periods are accepted as decimal-key aliases.
 export const numberToken =
-	/(?:[1-9]\d{0,2}(?:\.\d{3})+(?![\d.])(?:,\d*)?|\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][+−–-]?\d+)?/;
-const groupedNumber = /^[1-9]\d{0,2}(?:\.\d{3})+(?:,\d*)?(?:[eE][+−–-]?\d+)?$/;
+	/(?:[1-9]\d{0,2}(?:[.\u00a0\u202f]\d{3})+(?![\d.]|[\u00a0\u202f]\d)(?:,\d*)?|\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][+−–-]?\d+)?/;
+const groupedNumber = /^[1-9]\d{0,2}(?:[.\u00a0\u202f]\d{3})+(?:,\d*)?(?:[eE][+−–-]?\d+)?$/;
 export const isGroupedNumber = (text: string) => groupedNumber.test(text);
 const numberAtStart = new RegExp(`^${numberToken.source}`);
 
@@ -85,7 +85,7 @@ function tokenize(source: string): Token[] {
 			token = {
 				kind: "number",
 				text: isGroupedNumber(number[0])
-					? number[0].replaceAll(".", "")
+					? number[0].replace(/[.\u00a0\u202f]/g, "")
 					: number[0],
 			};
 			consumed = number[0].length;

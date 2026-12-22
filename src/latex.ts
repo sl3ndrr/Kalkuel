@@ -39,11 +39,18 @@ const functionLiteral = new RegExp(
 	`^(?:${numberToken.source}|[a-zA-Z][a-zA-Z_0-9]*'*)`,
 );
 
-function render(expression: Expression, latex: boolean): string {
+function render(
+	expression: Expression,
+	format: "latex" | "source" | "text",
+): string {
+	const latex = format === "latex";
 	const brackets = (text: string) =>
 		latex ? `\\left(${text}\\right)` : `(${text})`;
 	const identifier = (name: string) => {
-		if (normalizeName(name) === "pi") return latex ? "\\pi" : "pi";
+		if (normalizeName(name) === "pi") {
+			if (latex) return "\\pi";
+			return format === "source" ? "π" : "pi";
+		}
 		if (!latex || /^[a-zA-Z]'*$/.test(name)) return name;
 		return `\\mathrm{${name.replaceAll("_", "\\_")}}`;
 	};
@@ -329,7 +336,7 @@ export function fromLatex(text: string): string {
 	try {
 		const source = unwrapMath(text.trim());
 		const expression = parse(new LatexReader(source).read());
-		return render(expression, false);
+		return render(expression, "source");
 	} catch {
 		return text;
 	}
@@ -337,7 +344,7 @@ export function fromLatex(text: string): string {
 
 export function toLatex(text: string): string | null {
 	try {
-		return render(parse(fromLatex(text)), true);
+		return render(parse(fromLatex(text)), "latex");
 	} catch {
 		return null;
 	}
@@ -345,7 +352,7 @@ export function toLatex(text: string): string | null {
 
 export function toPlain(text: string): string {
 	try {
-		return render(parse(fromLatex(text)), false);
+		return render(parse(fromLatex(text)), "text");
 	} catch {
 		return text;
 	}

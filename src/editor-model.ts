@@ -312,6 +312,7 @@ export function normalizeExpression(
 	}
 	let result = "";
 	const positions: number[] = [];
+	const emptyPowerCarets = new Map<number, number>();
 	function copy(from: number, to: number) {
 		for (let i = from; i <= to; i++) positions[i] = result.length + i - from;
 		result += text.slice(from, to);
@@ -323,6 +324,10 @@ export function normalizeExpression(
 				positions[i] = result.length;
 			result += "^(";
 			visit(node.exponent);
+			// A native input event can deliver a lone circumflex (for example
+			// after a keyboard composition). Enter its newly created slot.
+			if (node.exponent.from === node.exponent.to)
+				emptyPowerCarets.set(node.to, result.length);
 			result += ")";
 			positions[node.to] = result.length;
 			return;
@@ -363,8 +368,8 @@ export function normalizeExpression(
 	}
 	return {
 		text: result,
-		start: positions[start] ?? result.length,
-		end: positions[end] ?? result.length,
+		start: emptyPowerCarets.get(start) ?? positions[start] ?? result.length,
+		end: emptyPowerCarets.get(end) ?? positions[end] ?? result.length,
 	};
 }
 
