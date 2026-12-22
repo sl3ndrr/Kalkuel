@@ -278,6 +278,43 @@ test("opening parenthesis wraps the remainder of the current block or selection"
 	assert.equal(value(type("(2+3)*2").text), "10");
 });
 
+test("a closing parenthesis without an opening one wraps the expression to its left", () => {
+	for (const [prefix, suffix, expected] of [
+		["2+3", "", "(2+3)"],
+		["2+3", "*4", "(2+3)*4"],
+		["e+sin(π)", "", "(e+sin(π))"],
+		["2+((1)/(2))", "", "(2+((1)/(2)))"],
+		["2+3^(2)", "", "(2+3^(2))"],
+		["x=2+3", "", "x=(2+3)"],
+		["[1;2+3", "]", "[1;(2+3)]"],
+		["", "", "()"],
+		["2+3", ")", "(2+3)"],
+	]) {
+		assert.deepEqual(editExpression(")", prefix + suffix, prefix.length), {
+			text: expected,
+			caret: prefix.length + 2,
+		});
+	}
+	assert.deepEqual(type("2+3)*4"), { text: "(2+3)*4", caret: 7 });
+	assert.equal(value(type("2+3)*4").text), "20");
+});
+
+test("a matching opening parenthesis is closed or passed as usual", () => {
+	assert.deepEqual(editExpression(")", "(2+3", 4), {
+		text: "(2+3)",
+		caret: 5,
+	});
+	assert.deepEqual(editExpression(")", "(2+3)", 4), {
+		text: "(2+3)",
+		caret: 5,
+	});
+	assert.deepEqual(editExpression(")", "sin(π)", 5), {
+		text: "sin(π)",
+		caret: 6,
+	});
+	assert.deepEqual(type("2^3)"), { text: "2^(3)", caret: 5 });
+});
+
 test("Tab, Shift+Tab, Home and End navigate the innermost block", () => {
 	const fraction = type("1/2");
 	assert.equal(

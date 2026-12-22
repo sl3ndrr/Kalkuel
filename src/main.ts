@@ -254,14 +254,13 @@ function createRow(id: number) {
 	});
 	field.addEventListener("beforeinput", (event) => {
 		if (
-			structured(field) &&
 			event.cancelable &&
 			!event.isComposing &&
 			event.inputType === "insertText" &&
-			event.data === "^"
+			(event.data === ")" || (event.data === "^" && structured(field)))
 		) {
 			event.preventDefault();
-			apply("^");
+			apply(event.data);
 		}
 	});
 	field.oninput = () => {
@@ -629,8 +628,8 @@ document.addEventListener("keydown", (e) => {
 		apply(e.key);
 	} else if (
 		!ctrl &&
-		e.key === ")" &&
-		input.value[input.selectionStart ?? 0] === ")"
+		!e.altKey &&
+		e.key === ")"
 	) {
 		e.preventDefault();
 		apply(")");

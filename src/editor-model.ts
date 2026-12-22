@@ -687,10 +687,7 @@ export function editExpression(
 		for (const part of parts) {
 			const num = part.numerator;
 			const den = part.denominator;
-			if (
-				(code === "(" && (start === part.from || start === part.to)) ||
-				(code === ")" && start === part.to && text[start] !== ")")
-			) {
+			if (code === "(" && (start === part.from || start === part.to)) {
 				return replace(
 					`(${text.slice(part.from, part.to)})`,
 					part.to + 2,

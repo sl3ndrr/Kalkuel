@@ -353,6 +353,16 @@ async function checkEditing(page, field) {
 	await page.keyboard.press("Shift+Home");
 	await page.keyboard.type("(");
 	assert.equal(await field.inputValue(), "(2+3)");
+	for (const entry of ["key", "text", "keypad"]) {
+		await type("2+3");
+		if (entry === "key") await page.keyboard.press(")");
+		else if (entry === "text") await page.keyboard.insertText(")");
+		else await page.locator('[data-code=")"]').tap();
+		assert.equal(await field.inputValue(), "(2+3)");
+		assert.equal(await field.evaluate((el) => el.selectionStart), 5);
+		await page.keyboard.type("*4");
+		assert.equal(await result.textContent(), "20");
+	}
 	await type("2pi");
 	await page.keyboard.press("Backspace");
 	assert.equal(await field.inputValue(), "2");
@@ -477,6 +487,10 @@ async function checkStoredInputs() {
 			await page.locator(".row .value").first().textContent(),
 			"1,5",
 		);
+		await legacy.fill("2+3");
+		await legacy.press(")");
+		assert.equal(await legacy.inputValue(), "(2+3)");
+		assert.equal(await legacy.evaluate((el) => el.selectionStart), 5);
 		await legacy.fill("");
 		await legacy.evaluate((el) => {
 			const data = new DataTransfer();
