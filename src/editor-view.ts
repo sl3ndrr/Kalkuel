@@ -1,4 +1,10 @@
-import { expressionLayout, type Layout } from "./editor-model.ts";
+import {
+	callSeparators,
+	caretPositions,
+	expressionLayout,
+	type Layout,
+	normalizeDecimalInput,
+} from "./editor-model.ts";
 import { escapeMath } from "./parser.ts";
 import "./editor.css";
 
@@ -15,9 +21,12 @@ function mathMarkup(
 	focused: boolean,
 	caret: number,
 ) {
+	const displayed = normalizeDecimalInput(text);
+	const layout = expressionLayout(text);
+	const positions = new Set(caretPositions(text, layout));
 	const drawn = new Set<number>();
 	function cursor(position: number): string {
-		if (drawn.has(position)) return "";
+		if (drawn.has(position) || !positions.has(position)) return "";
 		drawn.add(position);
 		const active = focused && position === caret;
 		// Keep markers within the glyph height so radicals don't stretch to fit them.
@@ -33,7 +42,7 @@ function mathMarkup(
 	function raw(from: number, to: number) {
 		let markup = "";
 		for (let index = from; index < to; index++) {
-			const character = text[index];
+			const character = displayed[index];
 			const tag = /\d|[.,]/.test(character)
 				? "mn"
 				: /[+−–*×·÷/^()[\]!%;=°-]/.test(character)
@@ -81,6 +90,9 @@ function mathMarkup(
 					cursor(node.to)
 				);
 			case "power": {
+				if (node.canonical) {
+					return `<msup>${row(visit(node.base))}${operand(node.exponent)}</msup>${cursor(node.to)}`;
+				}
 				const exponent =
 					invisible(node.base.to, node.exponent.from) +
 					visit(node.exponent) +
@@ -89,15 +101,12 @@ function mathMarkup(
 			}
 			case "call": {
 				const content = node.args.body;
-				const separators = content.children.filter(
-					(child) =>
-						child.kind === "text" && text.slice(child.from, child.to) === ";",
-				);
+				const separators = callSeparators(text, node);
 				if (node.name === "sqrt" && separators.length === 0) {
 					return (
-						invisible(node.from, content.from) +
+						cursor(node.from) +
 						`<msqrt>${operand(content)}</msqrt>` +
-						invisible(content.to, node.to)
+						cursor(node.to)
 					);
 				}
 				if (node.name === "root" && separators.length === 1) {
@@ -113,23 +122,23 @@ function mathMarkup(
 						content.children.filter((child) => child.from >= separator.to),
 					);
 					return (
-						invisible(node.from, content.from) +
+						cursor(node.from) +
 						`<mroot>${row(radicand)}${row(degree)}</mroot>` +
-						invisible(content.to, node.to)
+						cursor(node.to)
 					);
 				}
 				if (node.name === "abs" && separators.length === 0) {
 					return (
-						invisible(node.from, content.from) +
+						cursor(node.from) +
 						row(`<mo>|</mo>${operand(content)}<mo>|</mo>`) +
-						invisible(content.to, node.to)
+						cursor(node.to)
 					);
 				}
 				return sequence(node.from, node.to, [node.args]);
 			}
 		}
 	}
-	return visit(expressionLayout(text));
+	return visit(layout);
 }
 
 export class EditorView {

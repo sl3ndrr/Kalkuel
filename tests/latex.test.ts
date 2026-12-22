@@ -54,6 +54,12 @@ test("LaTeX delimiters, common commands and functions", () => {
 	}
 });
 
+test("grouped numbers use the same syntax in plain and LaTeX input", () => {
+	assert.equal(fromLatex(String.raw`\frac{1.000}{4}`), "1000/4");
+	assert.equal(fromLatex(String.raw`\sin 1.234.567`), "sin(1234567)");
+	assert.equal(toPlain("1.234,56"), "1234,56");
+});
+
 test("calculator text uses the same parser for both export formats", () => {
 	assert.equal(toPlain("6×4÷2−3·2"), "6*4/2-3*2");
 	assert.equal(toPlain("√9+3²+2³"), "sqrt(9)+3^2+2^3");

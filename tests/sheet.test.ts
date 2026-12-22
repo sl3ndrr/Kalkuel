@@ -218,3 +218,31 @@ test("history is bounded and new row IDs remain unique after undo", () => {
 	assert.notEqual(sheet.lines[1].id, firstId);
 	assert.equal(sheet.canRedo, false);
 });
+
+test("multiline paste inserts separate rows, shifts existing references and is one undo step", () => {
+	const sheet = new Sheet(["", "#1", "#2"]);
+	sheet.pasteLines(["3,5*2", "1/4"], 0, 0);
+	assert.deepEqual(
+		sheet.lines.map((line) => line.text),
+		["3,5*2", "1/4", "#1", "#3"],
+	);
+	assert.deepEqual(
+		evaluate(
+			sheet.lines.map((line) => line.text),
+			"deg",
+			false,
+		)
+			.slice(0, 2)
+			.map((row) => row.value),
+		["7", "0,25"],
+	);
+	assert.equal(sheet.active, 1);
+	assert.equal(sheet.lines[1].cursor, 3);
+	sheet.undo();
+	assert.deepEqual(
+		sheet.lines.map((line) => line.text),
+		["", "#1", "#2"],
+	);
+	sheet.redo();
+	assert.equal(sheet.lines[1].text, "1/4");
+});

@@ -65,6 +65,27 @@ export class Sheet {
 		this.active = index;
 	}
 
+	pasteLines(parts: string[], start: number, end: number): void {
+		if (parts.length < 2) return;
+		const line = this.lines[this.active];
+		const index = this.active + 1;
+		const offset = BigInt(parts.length - 1);
+		const update = (reference: bigint) =>
+			reference >= BigInt(index + 1) ? reference + offset : reference;
+		const before = remapReferences(line.text.slice(0, start), update).text;
+		const after = remapReferences(line.text.slice(end), update).text;
+		this.recordChange();
+		this.updateReferences(update);
+		line.text = before + parts[0];
+		line.cursor = line.text.length;
+		const inserted = parts.slice(1).map((text) => this.createLine(text));
+		const last = inserted[inserted.length - 1];
+		last.cursor = last.text.length;
+		last.text += after;
+		this.lines.splice(index, 0, ...inserted);
+		this.active = index + inserted.length - 1;
+	}
+
 	remove(index: number): void {
 		if (!this.hasLine(index)) {
 			return;
@@ -156,23 +177,35 @@ export class Sheet {
 
 	private updateReferences(update: (reference: bigint) => bigint): void {
 		for (const line of this.lines) {
-			let shift = 0;
-			const cursor = line.cursor;
-			line.text = line.text.replace(
-				/#(\d+)/g,
-				(match, digits: string, offset: number) => {
-					const reference = BigInt(digits);
-					const replacement = update(reference);
-					const text = replacement === reference ? match : `#${replacement}`;
-					if (cursor !== undefined && offset < cursor) {
-						shift +=
-							Math.min(cursor - offset, text.length) -
-							Math.min(cursor - offset, match.length);
-					}
-					return text;
-				},
-			);
-			if (cursor !== undefined) line.cursor = cursor + shift;
+			const mapped = remapReferences(line.text, update, line.cursor);
+			line.text = mapped.text;
+			if (mapped.cursor !== undefined) line.cursor = mapped.cursor;
 		}
 	}
+}
+
+function remapReferences(
+	text: string,
+	update: (reference: bigint) => bigint,
+	cursor?: number,
+) {
+	let shift = 0;
+	const mapped = text.replace(
+		/#(\d+)/g,
+		(match, digits: string, offset: number) => {
+			const reference = BigInt(digits);
+			const replacement = update(reference);
+			const text = replacement === reference ? match : `#${replacement}`;
+			if (cursor !== undefined && offset < cursor) {
+				shift +=
+					Math.min(cursor - offset, text.length) -
+					Math.min(cursor - offset, match.length);
+			}
+			return text;
+		},
+	);
+	return {
+		text: mapped,
+		cursor: cursor === undefined ? undefined : cursor + shift,
+	};
 }

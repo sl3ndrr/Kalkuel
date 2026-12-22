@@ -2,7 +2,9 @@ import { insert } from "./keypad.ts";
 import {
 	CalculatorError,
 	functions,
+	isGroupedNumber,
 	MAX_SOURCE_LENGTH,
+	numberToken,
 	parse,
 	precedence,
 } from "./parser.ts";
@@ -21,7 +23,12 @@ export type Fraction = Range & {
 	denominator: Layout;
 	canonical: boolean;
 };
-type Power = Range & { kind: "power"; base: Layout; exponent: Layout };
+type Power = Range & {
+	kind: "power";
+	base: Layout;
+	exponent: Layout;
+	canonical: boolean;
+};
 type Call = Range & { kind: "call"; name: string; args: Group };
 export type Layout =
 	Row | Group | Fraction | Power | Call | (Range & { kind: "text" });
@@ -29,8 +36,18 @@ type Token = Range & { text: string; normalized: string; operand: boolean };
 
 // An editor layout also accepts partial expressions and unknown characters so
 // the cursor and already constructed fractions survive a calculation error.
-const lex =
-	/\s+|(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][+−–-]?\d+)?|(?:[a-zA-Z_][a-zA-Z_0-9]*'*|π)|#\d+|\*\*|./gs;
+const lex = new RegExp(
+	`\\s+|${numberToken.source}|(?:[a-zA-Z_][a-zA-Z_0-9]*'*|π)|#\\d+|\\*\\*|.`,
+	"gs",
+);
+
+export function normalizeDecimalInput(text: string, legacy = false): string {
+	return text.replace(lex, (token) =>
+		/^[\d.]/.test(token) && (legacy || !isGroupedNumber(token))
+			? token.replaceAll(".", ",")
+			: token,
+	);
+}
 const normalized: Record<string, string> = {
 	"−": "-",
 	"–": "-",
@@ -205,6 +222,8 @@ export function expressionLayout(text: string): Row {
 					to: right.to,
 					base: left,
 					exponent: operandContent(right),
+					canonical:
+						right.kind === "group" && right.open === "(" && right.closed,
 				};
 			else
 				left = {
@@ -245,15 +264,43 @@ export function fractions(layout: Layout): Fraction[] {
 	];
 }
 
-// Migrate ordinary division strings (including pasted expressions) into the
-// editable representation and translate native selection offsets along with them.
-export function normalizeFractions(
+function powers(layout: Layout): Power[] {
+	return [
+		...layoutChildren(layout).flatMap(powers),
+		...(layout.kind === "power" ? [layout] : []),
+	];
+}
+
+export function callSeparators(text: string, call: Call) {
+	return call.args.body.children.filter(
+		(child) =>
+			child.kind === "text" && text.slice(child.from, child.to) === ";",
+	);
+}
+
+function renderedCalls(text: string, layout: Layout): Call[] {
+	return [
+		...layoutChildren(layout).flatMap((child) => renderedCalls(text, child)),
+		...(layout.kind === "call" &&
+		((["sqrt", "abs"].includes(layout.name) &&
+			callSeparators(text, layout).length === 0) ||
+			(layout.name === "root" && callSeparators(text, layout).length === 1))
+			? [layout]
+			: []),
+	];
+}
+
+// Migrate legacy divisions and exponents (including pasted expressions) into
+// editable blocks, translating the native selection offsets along with them.
+export function normalizeExpression(
 	text: string,
 	start = text.length,
 	end = start,
 ) {
 	const layout = expressionLayout(text);
-	if (!fractions(layout).some((part) => !part.canonical))
+	if (
+		![...fractions(layout), ...powers(layout)].some((part) => !part.canonical)
+	)
 		return { text, start, end };
 	let incomplete = false;
 	try {
@@ -270,6 +317,16 @@ export function normalizeFractions(
 		result += text.slice(from, to);
 	}
 	function visit(node: Layout) {
+		if (node.kind === "power" && !node.canonical) {
+			visit(node.base);
+			for (let i = node.base.to + 1; i < node.exponent.from; i++)
+				positions[i] = result.length;
+			result += "^(";
+			visit(node.exponent);
+			result += ")";
+			positions[node.to] = result.length;
+			return;
+		}
 		if (node.kind === "fraction" && !node.canonical) {
 			const before = result.length;
 			result += "((";
@@ -311,10 +368,15 @@ export function normalizeFractions(
 	};
 }
 
+export { normalizeExpression as normalizeFractions };
+
 export function caretPositions(
 	text: string,
-	parts = fractions(expressionLayout(text)),
+	layout: Layout = expressionLayout(text),
 ): number[] {
+	const parts = fractions(layout);
+	const exponents = powers(layout).filter((part) => part.canonical);
+	const calls = renderedCalls(text, layout);
 	return Array.from({ length: text.length + 1 }, (_, index) => index).filter(
 		(index) =>
 			!parts.some(
@@ -323,7 +385,11 @@ export function caretPositions(
 					((index > part.from && index < part.numerator.from) ||
 						(index > part.numerator.to && index < part.denominator.from) ||
 						(index > part.denominator.to && index < part.to)),
-			),
+			) &&
+			!exponents.some(
+				(part) => index > part.base.to && index < part.exponent.from,
+			) &&
+			!calls.some((call) => index > call.from && index < call.args.body.from),
 	);
 }
 
@@ -341,10 +407,9 @@ export function moveCaret(
 	end: number,
 	direction: "left" | "right" | "up" | "down",
 ) {
-	const parts = fractions(expressionLayout(text)).filter(
-		(part) => part.canonical,
-	);
-	const positions = caretPositions(text, parts);
+	const layout = expressionLayout(text);
+	const parts = fractions(layout).filter((part) => part.canonical);
+	const positions = caretPositions(text, layout);
 	if (direction === "left")
 		return start !== end
 			? start
@@ -386,38 +451,99 @@ function selectedRange(
 	return [start, end];
 }
 
-// Find the local expression to the left of the caret, respecting the enclosing
-// numerator, denominator, brackets, function argument and assignment.
-function expressionStart(text: string, layout: Layout, caret: number): number {
-	let start = 0;
+type Block = Range & {
+	before: number;
+	after: number;
+	kind: "fraction" | "power" | "group" | "call";
+	name?: string;
+};
+
+function currentBlock(
+	text: string,
+	layout: Layout,
+	caret: number,
+): Block | undefined {
+	let block: Block | undefined;
+	function consider(
+		range: Range,
+		before: number,
+		after: number,
+		kind: Block["kind"],
+		name?: string,
+	) {
+		if (caret >= range.from && caret <= range.to)
+			block = { from: range.from, to: range.to, before, after, kind, name };
+	}
 	function visit(node: Layout) {
 		if (caret < node.from || caret > node.to) return;
-		if (
-			node.kind === "group" &&
-			caret >= node.body.from &&
-			caret <= node.body.to
-		)
-			start = node.body.from;
-		if (node.kind === "fraction") {
-			for (const part of [node.numerator, node.denominator])
-				if (caret >= part.from && caret <= part.to) start = part.from;
+		if (node.kind === "call") {
+			const body = node.args.body;
+			const separators = node.name === "root" ? callSeparators(text, node) : [];
+			if (separators.length === 1) {
+				const separator = separators[0];
+				consider(
+					{ from: body.from, to: separator.from },
+					node.from,
+					node.to,
+					"call",
+					node.name,
+				);
+				consider(
+					{ from: separator.to, to: body.to },
+					node.from,
+					node.to,
+					"call",
+					node.name,
+				);
+			} else consider(body, node.from, node.to, "call", node.name);
+			visit(node.args.body);
+			return;
 		}
-		if (
-			node.kind === "power" &&
-			text[node.exponent.from - 1] === "(" &&
-			caret >= node.exponent.from &&
-			caret <= node.exponent.to
-		)
-			start = node.exponent.from;
+		if (node.kind === "group") consider(node.body, node.from, node.to, "group");
+		if (node.kind === "fraction" && node.canonical) {
+			for (const part of [node.numerator, node.denominator])
+				consider(part, node.from, node.to, "fraction");
+		}
+		if (node.kind === "power" && node.canonical)
+			consider(node.exponent, node.base.to, node.to, "power");
 		for (const child of layoutChildren(node)) visit(child);
 	}
 	visit(layout);
+	return block;
+}
+
+export function moveBlockCaret(
+	text: string,
+	caret: number,
+	direction: "home" | "end" | "next" | "previous",
+) {
+	const block = currentBlock(text, expressionLayout(text), caret);
+	if (direction === "home") return block?.from ?? 0;
+	if (direction === "end") return block?.to ?? text.length;
+	return direction === "next" ? block?.after : block?.before;
+}
+
+// Scan only the current block. An operator inside a group or a numeric
+// literal (such as 1e-3) belongs to its operand. A leading sign is unary.
+function expressionStart(text: string, start: number, caret: number): number {
 	let depth = 0;
-	for (let i = start; i < caret; i++) {
-		const char = text[i];
-		if (char === "(" || char === "[") depth++;
-		else if (char === ")" || char === "]") depth--;
-		else if (!depth && (char === "=" || char === ";")) start = i + 1;
+	let operand = false;
+	const origin = start;
+	for (const match of text.slice(origin, caret).matchAll(lex)) {
+		const token = match[0];
+		if (/^\s+$/.test(token)) continue;
+		const op = normalized[token] ?? token;
+		if (token === "(" || token === "[") depth++;
+		else if (token === ")" || token === "]") {
+			depth--;
+			operand = true;
+		} else if (!depth) {
+			if (/^[=;*/]$/.test(op) || ((op === "+" || op === "-") && operand)) {
+				start = origin + match.index + token.length;
+				operand = false;
+			} else if (op === "+" || op === "-" || op === "^") operand = false;
+			else operand = true;
+		}
 	}
 	while (start < caret && /\s/.test(text[start])) start++;
 	if (/[+−–*×·÷/^-]$/.test(text.slice(start, caret).trimEnd())) return caret;
@@ -430,20 +556,36 @@ export function editExpression(
 	start: number,
 	end = start,
 ) {
-	const normalized = normalizeFractions(text, start, end);
+	if (!/^[\d.,]$/.test(code) && code !== "back" && code !== "delete")
+		text = normalizeDecimalInput(text);
+	const normalized = normalizeExpression(text, start, end);
 	({ text, start, end } = normalized);
 	const layout = expressionLayout(text);
 	const parts = fractions(layout).filter((part) => part.canonical);
-	const positions = caretPositions(text, parts);
+	const exponentParts = powers(layout).filter((part) => part.canonical);
+	const positions = caretPositions(text, layout);
 	start = closestPosition(positions, start);
 	end = closestPosition(positions, end);
 	[start, end] = selectedRange(parts, start, end);
+	for (const part of exponentParts) {
+		if (
+			start !== end &&
+			start < part.to &&
+			end > part.base.to &&
+			(start < part.exponent.from || end > part.exponent.to)
+		) {
+			start = Math.min(start, part.base.to);
+			end = Math.max(end, part.to);
+		}
+	}
+	const block = currentBlock(text, layout, start);
 	const replace = (value: string, caret: number, from = start, to = end) => ({
 		text: text.slice(0, from) + value + text.slice(to),
 		caret,
 	});
 	if (["frac", "/", "÷"].includes(code)) {
-		const from = start !== end ? start : expressionStart(text, layout, start);
+		const from =
+			start !== end ? start : expressionStart(text, block?.from ?? 0, start);
 		const numerator = text.slice(from, end);
 		return replace(
 			`((${numerator})/())`,
@@ -451,6 +593,90 @@ export function editExpression(
 			from,
 			end,
 		);
+	}
+	if (code === "^" || code === "^2") {
+		const previous =
+			start === end
+				? exponentParts.findLast((part) => part.to === start)
+				: undefined;
+		const from = previous?.from ?? start;
+		const base = from === end ? "" : `(${text.slice(from, end)})`;
+		const exponent = code === "^2" ? "2" : "";
+		return replace(
+			`${base}^(${exponent})`,
+			from + base.length + (exponent ? 4 : 2),
+			from,
+		);
+	}
+	if (start === end && /^[!%°²³]$/.test(code)) {
+		const previous = exponentParts.findLast((part) => part.to === start);
+		if (previous)
+			return replace(
+				`(${text.slice(previous.from, start)})${code}`,
+				start + 3,
+				previous.from,
+			);
+	}
+	if (start === end && block?.kind === "power") {
+		if (block.from !== block.to && ["+", "-", "−", "–", "="].includes(code))
+			return replace(code, block.after + 1, block.after, block.after);
+		if (code === "(" && block.from === block.to) return { text, caret: start };
+		if (code === "back" && start === block.from) {
+			if (block.from === block.to)
+				return replace("", block.before, block.before, block.after);
+			return { text, caret: block.before };
+		}
+	}
+	if (start === end) {
+		for (const part of exponentParts) {
+			if (code === "back" && start === part.to)
+				return { text, caret: part.exponent.to };
+			if (code === "delete" && start === part.base.to)
+				return { text, caret: part.exponent.from };
+			if (code === "delete" && start === part.exponent.to)
+				return { text, caret: part.to };
+		}
+		if (code === "back") {
+			const inside = currentBlock(text, layout, start - 1);
+			if (
+				inside?.kind === "call" &&
+				["sqrt", "root"].includes(inside.name ?? "") &&
+				inside.after === start
+			)
+				return { text, caret: inside.to };
+		}
+		if (
+			/^[0-9.,]$/.test(code) &&
+			Array.from(text.slice(0, start).matchAll(lex)).at(-1)?.[0] === "sin" &&
+			!/^[a-zA-Z_0-9'(]/.test(text.slice(start))
+		)
+			return replace(`(${code})`, start + 2);
+	}
+	if (code === "|") {
+		if (start === end && block?.kind === "call" && block.name === "abs")
+			return { text, caret: block.after };
+		code = "abs";
+	}
+	if (code === "(" && start === end) {
+		if (
+			block?.kind === "call" &&
+			block.name === "sqrt" &&
+			block.from === block.to
+		)
+			return { text, caret: start };
+		const to = block?.to ?? text.length;
+		if (start < to)
+			return replace(`(${text.slice(start, to)})`, start + 1, start, to);
+	}
+	if (
+		start === end &&
+		/^[a-z]$/.test(code) &&
+		!/^[a-zA-Z_0-9']/.test(text.slice(start))
+	) {
+		const prefix = text.slice(0, start) + code;
+		const name = Array.from(prefix.matchAll(lex)).at(-1)?.[0];
+		if (name === "pi") return replace("π", start, start - 1);
+		if (name === "sqrt") return replace("sqrt()", start + 2, start - 3);
 	}
 	if (start === end) {
 		for (const part of parts) {

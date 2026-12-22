@@ -25,8 +25,10 @@ import {
 	caretPositions,
 	closestPosition,
 	editExpression,
+	moveBlockCaret,
 	moveCaret,
-	normalizeFractions,
+	normalizeDecimalInput,
+	normalizeExpression,
 } from "./editor-model.ts";
 import { EditorView } from "./editor-view.ts";
 import { MAX_SOURCE_LENGTH } from "./parser.ts";
@@ -89,7 +91,9 @@ function initial() {
 	try {
 		const data = JSON.parse(load("lines") ?? "null");
 		if (Array.isArray(data) && data.every((t) => typeof t === "string"))
-			return data;
+			return load("number-format") === "grouped"
+				? data
+				: data.map((text: string) => normalizeDecimalInput(text, true));
 	} catch {}
 	return ["(12 + 8) * 3", "sqrt(3^2 + 4^2)", "sin(30)", ""];
 }
@@ -122,9 +126,9 @@ function prepareField(
 	if (!structured(field) || field.dataset.composing === "true") return false;
 	const line = sheet.lines[index];
 	if (!line || line.text !== field.value) return false;
-	const next = normalizeFractions(line.text, start, end);
+	const next = normalizeExpression(line.text, start, end);
 	if (next.text === line.text) return false;
-	// This is an equivalent linear encoding of an existing division. Record
+	// This is an equivalent linear encoding of existing structures. Record
 	// history only for changes to the expression, not for entering the editor.
 	line.text = next.text;
 	line.cursor = next.end;
@@ -226,7 +230,12 @@ function createRow(id: number) {
 	field.onblur = () => {
 		const wasEditing = field.dataset.edit === "true";
 		delete field.dataset.edit;
-		if (wasEditing && !linear) render();
+		const line = sheet.lines[idx()];
+		const canonical = normalizeDecimalInput(field.value);
+		const changed =
+			line && line.text === field.value && canonical !== field.value;
+		if (changed) line.text = canonical;
+		if (changed || (wasEditing && !linear)) render();
 		else showSelection(field);
 		requestAnimationFrame(() => {
 			if (document.activeElement !== field && row.classList.contains("active"))
@@ -246,7 +255,7 @@ function createRow(id: number) {
 		const end = field.selectionEnd ?? start;
 		const next =
 			structured(field) && field.dataset.composing !== "true"
-				? normalizeFractions(field.value, start, end)
+				? normalizeExpression(field.value, start, end)
 				: { text: field.value, start, end };
 		sheet.edit(next.text);
 		sheet.rememberCursor(next.end);
@@ -343,6 +352,7 @@ function render() {
 		selectButton(button, (complex ? "rad" : angle) === button.dataset.angle);
 	}
 	save("lines", JSON.stringify(sheet.lines.map((line) => line.text)));
+	save("number-format", "grouped");
 }
 function reveal() {
 	const row = get(".active", rows);
@@ -371,6 +381,13 @@ function refresh(caret?: number) {
 	render();
 	focus(caret ?? sheet.lines[sheet.active].cursor ?? current().value.length);
 }
+function useAns(code: string, input: HTMLInputElement) {
+	return (
+		!input.value &&
+		results[sheet.active]?.ans !== undefined &&
+		["+", "*", "×", "·", "/", "÷", "frac", "^", "^2"].includes(code)
+	);
+}
 function apply(code: string) {
 	const input = current();
 	const start = input.selectionStart ?? 0,
@@ -394,9 +411,13 @@ function apply(code: string) {
 		sheet.focus(Math.max(i - 1, 0));
 		refresh();
 	} else {
+		const previous = useAns(code, input);
+		const text = previous ? "ans" : input.value;
+		const from = previous ? text.length : start;
+		const to = previous ? text.length : end;
 		const next = structured(input)
-			? editExpression(code, input.value, start, end)
-			: insert(code, input.value, start, end);
+			? editExpression(code, text, from, to)
+			: insert(code, text, from, to);
 		sheet.rememberCursor(start);
 		sheet.edit(next.text);
 		sheet.rememberCursor(next.caret);
@@ -521,25 +542,56 @@ document.addEventListener("keydown", (e) => {
 	} else if (e.key === "Backspace" && !input.value && sheet.lines.length > 1) {
 		e.preventDefault();
 		apply("back");
+	} else if (
+		!ctrl &&
+		!e.altKey &&
+		e.code === "NumpadDecimal" &&
+		(e.key === "." || e.key === ",")
+	) {
+		e.preventDefault();
+		apply(",");
 	} else if (structured(input) && !ctrl && !e.altKey) {
-		if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+		if (["Tab", "Home", "End", "ArrowLeft", "ArrowRight"].includes(e.key)) {
+			const start = input.selectionStart ?? 0;
+			const end = input.selectionEnd ?? start;
+			const backward = input.selectionDirection === "backward";
+			const anchor = backward ? end : start;
+			const position = backward ? start : end;
+			if (e.key === "Tab") {
+				const caret = moveBlockCaret(
+					input.value,
+					position,
+					e.shiftKey ? "previous" : "next",
+				);
+				if (caret !== undefined && caret !== position) {
+					e.preventDefault();
+					focus(caret);
+				}
+				return;
+			}
 			e.preventDefault();
-			const code = e.key === "ArrowLeft" ? "left" : "right";
+			const caret =
+				e.key === "Home" || e.key === "End"
+					? moveBlockCaret(
+							input.value,
+							position,
+							e.key === "Home" ? "home" : "end",
+						)
+					: moveCaret(
+							input.value,
+							e.shiftKey ? position : start,
+							e.shiftKey ? position : end,
+							e.key === "ArrowLeft" ? "left" : "right",
+						);
 			if (e.shiftKey) {
-				const start = input.selectionStart ?? 0;
-				const end = input.selectionEnd ?? start;
-				const backward = input.selectionDirection === "backward";
-				const anchor = backward ? end : start;
-				const position = backward ? start : end;
-				const caret =
-					moveCaret(input.value, position, position, code) ?? position;
+				const target = caret ?? position;
 				input.setSelectionRange(
-					Math.min(anchor, caret),
-					Math.max(anchor, caret),
-					caret < anchor ? "backward" : "forward",
+					Math.min(anchor, target),
+					Math.max(anchor, target),
+					target < anchor ? "backward" : "forward",
 				);
 				showSelection(input);
-			} else apply(code);
+			} else focus(caret);
 		} else if (
 			e.key === "Backspace" ||
 			e.key === "Delete" ||
@@ -550,6 +602,9 @@ document.addEventListener("keydown", (e) => {
 				e.key === "Backspace" ? "back" : e.key === "Delete" ? "delete" : e.key,
 			);
 		}
+	} else if (!ctrl && !e.altKey && useAns(e.key, input)) {
+		e.preventDefault();
+		apply(e.key);
 	} else if (
 		!ctrl &&
 		e.key === ")" &&

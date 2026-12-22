@@ -165,7 +165,7 @@ test("resource limits and mathematical errors do not poison following rows", () 
 			"(1/3)^1000000",
 			"1e999999999",
 			"1/0",
-			"1.234,56",
+			"1.23,56",
 			"ans+1",
 			"#2",
 			"2",

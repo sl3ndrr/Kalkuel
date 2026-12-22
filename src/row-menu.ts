@@ -9,21 +9,11 @@ import {
 	type IconNode,
 } from "lucide";
 import { fromLatex, toLatex, toPlain } from "./latex.ts";
+import { normalizeDecimalInput } from "./editor-model.ts";
 import type { Sheet } from "./sheet.ts";
 import type { Result } from "./engine.ts";
 import { get } from "./dom.ts";
 import "./row-menu.css";
-
-function paste(field: HTMLInputElement, text: string) {
-	if (!text) return;
-	const start = field.selectionStart ?? 0;
-	const end = field.selectionEnd ?? 0;
-	const plain = fromLatex(text);
-	// A pasted fraction must remain one operand, e.g. after a division sign.
-	const nested = plain !== text && (start > 0 || end < field.value.length);
-	field.setRangeText(nested ? `(${plain})` : plain, start, end, "end");
-	field.dispatchEvent(new Event("input", { bubbles: true }));
-}
 
 export function setupRowMenu(
 	rows: HTMLElement,
@@ -35,6 +25,34 @@ export function setupRowMenu(
 	const notice = get("#notice");
 	const enabled = get<HTMLInputElement>("#context-menu");
 	let timer: number;
+	function paste(field: HTMLInputElement, text: string) {
+		if (!text) return;
+		const start = field.selectionStart ?? 0;
+		const end = field.selectionEnd ?? 0;
+		const lines = text.split(/\r\n|\n|\r/);
+		if (lines.length > 1) {
+			const index = Array.from(rows.children).indexOf(
+				field.closest(".row") as Element,
+			);
+			if (index < 0) return;
+			sheet.focus(index);
+			sheet.rememberCursor(start);
+			sheet.pasteLines(
+				lines.map((line) => normalizeDecimalInput(fromLatex(line))),
+				start,
+				end,
+			);
+			refresh();
+			return;
+		}
+		const converted = fromLatex(text);
+		const plain = normalizeDecimalInput(converted);
+		// A pasted fraction must remain one operand, e.g. after a division sign.
+		const nested =
+			converted !== text && (start > 0 || end < field.value.length);
+		field.setRangeText(nested ? `(${plain})` : plain, start, end, "end");
+		field.dispatchEvent(new Event("input", { bubbles: true }));
+	}
 	function notify(message: string) {
 		clearTimeout(timer);
 		notice.textContent = message;

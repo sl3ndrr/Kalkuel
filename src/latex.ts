@@ -1,6 +1,7 @@
 import {
 	type Expression,
 	functions,
+	numberToken,
 	parse,
 	precedence as priorities,
 } from "./parser.ts";
@@ -34,6 +35,9 @@ const latexFunctions: Record<string, string> = {
 
 const normalizeNumber = (text: string) => text.replace(/[−–]/g, "-");
 const normalizeName = (name: string) => (/^(pi|π)$/i.test(name) ? "pi" : name);
+const functionLiteral = new RegExp(
+	`^(?:${numberToken.source}|[a-zA-Z][a-zA-Z_0-9]*'*)`,
+);
 
 function render(expression: Expression, latex: boolean): string {
 	const brackets = (text: string) =>
@@ -212,9 +216,7 @@ class LatexReader {
 		}
 		if (this.rest().startsWith("(")) return this.enclosed("(", ")", depth);
 		if (this.rest().startsWith("{")) return this.enclosed("{", "}", depth);
-		const literal = this.rest().match(
-			/^(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][+-]?\d+)?|^[a-zA-Z][a-zA-Z_0-9]*'*/,
-		)?.[0];
+		const literal = this.rest().match(functionLiteral)?.[0];
 		if (literal) this.position += literal.length;
 		const value = literal ?? this.argument(depth);
 		// TeX's unparenthesized function notation has ambiguous scope.
