@@ -50,7 +50,9 @@ export function setupRowMenu(
 		const plain = normalizeDecimalInput(converted);
 		// A pasted fraction must remain one operand, e.g. after a division sign.
 		const nested =
-			converted !== text && (start > 0 || end < field.value.length);
+			converted !== text &&
+			converted !== "π" &&
+			(start > 0 || end < field.value.length);
 		field.setRangeText(nested ? `(${plain})` : plain, start, end, "end");
 		field.dispatchEvent(new Event("input", { bubbles: true }));
 	}

@@ -533,7 +533,7 @@ label {
 	font-weight: 640;
 	margin: 16px 0 10px;
 }
-.switch :where([data-theme-choice], [data-copy-format]) {
+.switch :where([data-theme-choice], [data-copy-format], [data-thousands-separator]) {
 	flex: 1;
 	padding: 0;
 }

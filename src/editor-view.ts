@@ -5,7 +5,12 @@ import {
 	type Layout,
 	normalizeDecimalInput,
 } from "./editor-model.ts";
-import { escapeMath } from "./parser.ts";
+import {
+	digitGroupPositions,
+	thousandsSeparator,
+	type ThousandsStyle,
+} from "./number-display.ts";
+import { escapeMath, isGroupedNumber, numberToken } from "./parser.ts";
 import "./editor.css";
 
 const operatorDisplay: Record<string, string> = {
@@ -13,6 +18,7 @@ const operatorDisplay: Record<string, string> = {
 	"-": "−",
 	"–": "−",
 };
+const wholeNumber = new RegExp(`^(?:${numberToken.source})$`);
 
 function mathMarkup(
 	text: string,
@@ -20,6 +26,7 @@ function mathMarkup(
 	end: number,
 	focused: boolean,
 	caret: number,
+	thousands: ThousandsStyle,
 ) {
 	const displayed = normalizeDecimalInput(text);
 	const layout = expressionLayout(text);
@@ -39,10 +46,28 @@ function mathMarkup(
 	const row = (content: string) => `<mrow>${content}</mrow>`;
 	const selected = (from: number, to: number) =>
 		focused && from >= start && to <= end && from < to;
+	function separator(highlighted: boolean) {
+		const selection = highlighted ? ' class="editor-selection"' : "";
+		return thousandsSeparator(thousands) === "."
+			? `<mn${selection}>.</mn>`
+			: `<mspace${selection} width=".2em"></mspace>`;
+	}
 	function raw(from: number, to: number) {
 		let markup = "";
+		const token = displayed.slice(from, to);
+		const grouped = isGroupedNumber(token);
+		const groups =
+			!grouped && wholeNumber.test(token)
+				? digitGroupPositions(token)
+				: undefined;
 		for (let index = from; index < to; index++) {
 			const character = displayed[index];
+			if (groups?.has(index - from))
+				markup += separator(selected(index - 1, index + 1));
+			if (grouped && /[.\u00a0\u202f]/.test(character)) {
+				markup += cursor(index) + separator(selected(index, index + 1));
+				continue;
+			}
 			const tag = /\d|[.,]/.test(character)
 				? "mn"
 				: /[+−–*×·÷/^()[\]!%;=°-]/.test(character)
@@ -192,7 +217,7 @@ export class EditorView {
 		};
 	}
 
-	render(linear: boolean) {
+	render(linear: boolean, thousands: ThousandsStyle) {
 		const { field, formula } = this;
 		const start = field.selectionStart ?? 0;
 		const end = field.selectionEnd ?? start;
@@ -205,14 +230,15 @@ export class EditorView {
 			focused,
 			caret,
 			linear,
+			thousands,
 		]);
 		if (key === this.previous) return;
 		this.previous = key;
 		formula.hidden = linear;
 		if (linear) return;
 		formula.innerHTML = field.value
-			? `<math display="block">${mathMarkup(field.value, start, end, focused, caret)}</math>`
-			: `<math display="block">${mathMarkup("", 0, 0, focused, 0)}</math><span class="editor-placeholder">${escapeMath(field.placeholder)}</span>`;
+			? `<math display="block">${mathMarkup(field.value, start, end, focused, caret, thousands)}</math>`
+			: `<math display="block">${mathMarkup("", 0, 0, focused, 0, thousands)}</math><span class="editor-placeholder">${escapeMath(field.placeholder)}</span>`;
 		this.revealCaret();
 	}
 

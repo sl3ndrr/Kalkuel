@@ -38,13 +38,15 @@ test("arithmetic precedence, associativity and operator aliases", () => {
 	]);
 });
 
-test("German decimal input and ungrouped decimal output", () => {
+test("German decimal input and ungrouped numeric values", () => {
 	assert.deepEqual(
 		values("0,1+0.2", "1,5+2.5", ",5+.25", "1.234", "1000+234,56"),
 		["0,3", "4", "0,75", "1234", "1234,56"],
 	);
 	assert.equal(run("1.234,56").value, "1234,56");
 	assert.equal(run("1.234.567,8").value, "1234567,8");
+	assert.equal(run("1\u202f234\u202f567,8").value, "1234567,8");
+	assert.equal(run("1\u00a0234,56").value, "1234,56");
 	assert.equal(run("0.123").value, "0,123");
 	assert.equal(run("1.2345").value, "1,2345");
 	for (const expression of ["1,5,6", "1.23,56", "1 234"]) {

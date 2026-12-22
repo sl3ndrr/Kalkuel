@@ -181,6 +181,30 @@ test("power blocks distinguish the end of the exponent from the outside", () => 
 	assert.equal(value(type("!", outside).text), "40320");
 });
 
+test("power after a function attaches to that function and puts the caret in the exponent", () => {
+	for (const [prefix, suffix] of [
+		["e+sin(π)", ""],
+		["2+sin(π)", "+4"],
+		["2*(3+4)", ""],
+		["2+sqrt(9)", ""],
+		["2+((1)/(2))", ""],
+	]) {
+		const power = editExpression("^", prefix + suffix, prefix.length);
+		assert.deepEqual(power, {
+			text: `${prefix}^()${suffix}`,
+			caret: prefix.length + 2,
+		});
+		assert.ok(caretPositions(power.text).includes(power.caret));
+		const filled = type("2", power);
+		assert.equal(filled.text, `${prefix}^(2)${suffix}`);
+		assert.equal(filled.caret, prefix.length + 3);
+	}
+	const native = normalizeExpression("e+sin(π)^");
+	assert.equal(native.text, "e+sin(π)^()");
+	assert.equal(native.start, native.text.length - 1);
+	assert.equal(native.end, native.start);
+});
+
 test("legacy powers preserve parsing, including postfix operators and associativity", () => {
 	for (const original of [
 		"2^3^2",
@@ -252,6 +276,43 @@ test("opening parenthesis wraps the remainder of the current block or selection"
 		caret: 6,
 	});
 	assert.equal(value(type("(2+3)*2").text), "10");
+});
+
+test("a closing parenthesis without an opening one wraps the expression to its left", () => {
+	for (const [prefix, suffix, expected] of [
+		["2+3", "", "(2+3)"],
+		["2+3", "*4", "(2+3)*4"],
+		["e+sin(π)", "", "(e+sin(π))"],
+		["2+((1)/(2))", "", "(2+((1)/(2)))"],
+		["2+3^(2)", "", "(2+3^(2))"],
+		["x=2+3", "", "x=(2+3)"],
+		["[1;2+3", "]", "[1;(2+3)]"],
+		["", "", "()"],
+		["2+3", ")", "(2+3)"],
+	]) {
+		assert.deepEqual(editExpression(")", prefix + suffix, prefix.length), {
+			text: expected,
+			caret: prefix.length + 2,
+		});
+	}
+	assert.deepEqual(type("2+3)*4"), { text: "(2+3)*4", caret: 7 });
+	assert.equal(value(type("2+3)*4").text), "20");
+});
+
+test("a matching opening parenthesis is closed or passed as usual", () => {
+	assert.deepEqual(editExpression(")", "(2+3", 4), {
+		text: "(2+3)",
+		caret: 5,
+	});
+	assert.deepEqual(editExpression(")", "(2+3)", 4), {
+		text: "(2+3)",
+		caret: 5,
+	});
+	assert.deepEqual(editExpression(")", "sin(π)", 5), {
+		text: "sin(π)",
+		caret: 6,
+	});
+	assert.deepEqual(type("2^3)"), { text: "2^(3)", caret: 5 });
 });
 
 test("Tab, Shift+Tab, Home and End navigate the innermost block", () => {

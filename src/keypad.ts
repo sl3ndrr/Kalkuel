@@ -147,8 +147,42 @@ export function keyboard(
 	}
 }
 
+// Find where a missing opening parenthesis belongs. A completed inner
+// expression contributes no open delimiter. Inside a list, only the current
+// element is wrapped, and an assignment keeps its name outside the group.
+function missingOpeningStart(text: string, caret: number): number | undefined {
+	const open: { delimiter: "(" | "["; from: number }[] = [];
+	let from = 0;
+	for (let index = 0; index < caret; index++) {
+		const character = text[index];
+		const block = open.at(-1);
+		if (character === "(" || character === "[")
+			open.push({ delimiter: character, from: index + 1 });
+		else if (
+			(character === ")" && block?.delimiter === "(") ||
+			(character === "]" && block?.delimiter === "[")
+		)
+			open.pop();
+		else if (character === ";" && block?.delimiter === "[")
+			block.from = index + 1;
+		else if (character === "=" && !block) from = index + 1;
+	}
+	const block = open.at(-1);
+	return block?.delimiter === "(" ? undefined : (block?.from ?? from);
+}
+
 export function insert(code: string, text: string, start: number, end: number) {
 	const selected = text.slice(start, end);
+	if (code === ")" && !selected) {
+		const from = missingOpeningStart(text, start);
+		if (from !== undefined) {
+			const rest = text.slice(text[start] === ")" ? start + 1 : start);
+			return {
+				text: `${text.slice(0, from)}(${text.slice(from, start)})${rest}`,
+				caret: start + 2,
+			};
+		}
+	}
 	let next = code,
 		offset = 0;
 	if (

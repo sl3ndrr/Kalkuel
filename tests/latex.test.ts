@@ -36,7 +36,7 @@ test("LaTeX delimiters, common commands and functions", () => {
 	const examples = [
 		[String.raw`$\dfrac{2}{3}\times4\div2$`, "2/3*4/2"],
 		[String.raw`\(\frac12\)`, "1/2"],
-		[String.raw`\[\sqrt{9}+\sqrt[3]{8}+\pi\]`, "sqrt(9)+root(3;8)+pi"],
+		[String.raw`\[\sqrt{9}+\sqrt[3]{8}+\pi\]`, "sqrt(9)+root(3;8)+π"],
 		[String.raw`$$\sin\left(30^{\circ}\right)+\cos(60)$$`, "sin(30°)+cos(60)"],
 		[String.raw`\left|\frac{-2}{3}\right|`, "abs(-2/3)"],
 		[String.raw`\arcsin(1)+\ln 10`, "asin(1)+ln(10)"],
@@ -52,6 +52,14 @@ test("LaTeX delimiters, common commands and functions", () => {
 		assert.equal(fromLatex(latex), plain, latex);
 		assert.equal(fromLatex(toLatex(plain) ?? ""), plain, plain);
 	}
+});
+
+test("imported LaTeX pi uses the Greek constant while plain export stays portable", () => {
+	assert.equal(fromLatex(String.raw`\pi`), "π");
+	assert.equal(fromLatex(String.raw`e+\sin\left(\pi\right)`), "e+sin(π)");
+	assert.equal(fromLatex(String.raw`2\pi + \pi^{2}`), "2*π+π^2");
+	assert.equal(toPlain(String.raw`\pi`), "pi");
+	assert.equal(toLatex("π"), String.raw`\pi`);
 });
 
 test("grouped numbers use the same syntax in plain and LaTeX input", () => {
